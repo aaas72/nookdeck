@@ -441,7 +441,9 @@ export function readGpu(): { util: number; memUsed?: number; memTotal?: number; 
           const stats = prop(e, "PerformanceStatistics");
           if (stats === 0n) continue;
           try {
-            const util = num(stats, "Device Utilization %");
+            const util = num(stats, "Device Utilization %")
+              ?? num(stats, "Device Utilization % at cur p-state")
+              ?? num(stats, "GPU Activity(%)");
             if (util === undefined) continue;
             const g: { util: number; memUsed?: number; memTotal?: number; name?: string } = { util };
             const used = num(stats, "In use system memory") ?? num(stats, "vramUsedBytes");
