@@ -101,6 +101,56 @@ if (argv[0] === "plugin") {
   const { runPluginCli } = await import("./plugins/cli");
   process.exit(await runPluginCli(argv.slice(1), parsePort));
 }
+// `nookdeck manage [status|revoke] [--port N] [--all] [--plain]`: mint a one-time remote unlock link, or inspect/revoke remote manage browsers.
+if (argv[0] === "manage") {
+  const sub = argv[1] && !argv[1].startsWith("-") ? argv[1] : "unlock";
+  const rest = sub === argv[1] ? argv.slice(2) : argv.slice(1);
+  const port = parsePort(rest);
+  const base = `http://127.0.0.1:${port}`;
+  const jsonHeaders = { "content-type": "application/json", "x-nookdeck": "1" };
+  if (sub === "status") {
+    let info: any;
+    try {
+      const r = await fetch(`${base}/api/manage/sessions`, { headers: { "x-nookdeck": "1" }, signal: AbortSignal.timeout(3000) });
+      info = await r.json();
+      if (!r.ok) { console.error(info?.error ?? `request failed (${r.status})`); process.exit(1); }
+    } catch { console.error(`nookdeck: no agent answered on port ${port}. Start it with: nookdeck`); process.exit(1); }
+    const list: any[] = info.sessions ?? [];
+    if (!list.length) { console.log("No remote management browsers are currently unlocked."); process.exit(0); }
+    console.log(`${list.length} remote management browser${list.length === 1 ? "" : "s"} unlocked:`);
+    for (const s of list) console.log(`  ${s.id}  ${s.label ?? "remote"}  created ${s.createdAt}${s.lastSeen ? `  last seen ${s.lastSeen}` : ""}`);
+    process.exit(0);
+  }
+  if (sub === "revoke") {
+    let info: any;
+    try {
+      const r = await fetch(`${base}/api/manage/sessions`, { method: "DELETE", headers: jsonHeaders, body: "{}", signal: AbortSignal.timeout(3000) });
+      info = await r.json();
+      if (!r.ok) { console.error(info?.error ?? `request failed (${r.status})`); process.exit(1); }
+    } catch { console.error(`nookdeck: no agent answered on port ${port}. Start it with: nookdeck`); process.exit(1); }
+    console.log(`Revoked ${info.sessions ?? 0} remote session${info.sessions === 1 ? "" : "s"} and ${info.pending ?? 0} pending unlock link${info.pending === 1 ? "" : "s"}.`);
+    process.exit(0);
+  }
+  if (sub !== "unlock") {
+    console.error("Usage: nookdeck manage [status|revoke] [--port N] [--all] [--plain]");
+    process.exit(2);
+  }
+  let info: any;
+  try {
+    const r = await fetch(`${base}/api/manage/unlock${rest.includes("--all") ? "?all=1" : ""}`, { method: "POST", headers: jsonHeaders, body: "{}", signal: AbortSignal.timeout(3000) });
+    info = await r.json();
+    if (!r.ok) { console.error(info?.error ?? `request failed (${r.status})`); process.exit(1); }
+  } catch { console.error(`nookdeck: no agent answered on port ${port}. Start it with: nookdeck`); process.exit(1); }
+  const list: any[] = info.addresses ?? [];
+  const first = list.find((a) => a.id === info.defaultAddress);
+  const ordered = first ? [first, ...list.filter((a) => a !== first)] : list;
+  const plain = rest.includes("--plain");
+  for (const a of ordered) console.log(plain ? `${a === first ? "*" : "-"}\t${a.url}\t${a.label}` : `  ${a === first ? "Manage (default)" : "Manage          "}  ${a.url}   ${a.label}${a.note ? `  (${a.note})` : ""}`);
+  if (!ordered.length) console.log(plain ? `*\t${info.url}\t` : `  Manage  ${info.url}`);
+  const mins = Math.max(1, Math.round((info.expiresIn ?? 600) / 60));
+  if (!plain) console.log(`  One-time link · expires in ${mins} minute${mins === 1 ? "" : "s"} · revoke anytime with: nookdeck manage revoke`);
+  process.exit(0);
+}
 // `nookdeck pair [--port N] [--all] [--plain]`: the phone addresses and the PIN of the running agent (the setup scripts print them).
 if (argv[0] === "pair") {
   const port = parsePort(argv.slice(1));
@@ -295,7 +345,7 @@ if (argv[0] === "update") {
   process.exit(0);
 }
 if (argv[0] === "help" || argv.includes("--help") || argv.includes("-h")) {
-  console.log("Usage: nookdeck [--port N]\n       nookdeck mcp [--port N]   MCP server (stdio) to arrange the deck with an AI\n       nookdeck service install|uninstall|status|restart [--port N]   run in the background at login (macOS, Windows, Linux)\n       nookdeck hooks repoint|remove   re-point or remove the Claude/Codex hooks\n       nookdeck doctor [--open <id>] [--request <id>] [--json]   check OS permissions (asks the running agent)\n       nookdeck install [--port N] [--yes] [--force] [--open]   put this program in its stable place and start it at login (for Homebrew)\n       nookdeck update [--version X] [--check]   install the latest release (or only check)\n       nookdeck --version\n       --no-qr   do not print the pairing QR code at start\n       nookdeck phone-check   test page for a phone stuck on Disconnected (also saved to ~/.nookdeck/logs/phone-check.log)\n       nookdeck qr <text>   print a QR code in the terminal\n\nEnv: NOOKDECK_PORT, NOOKDECK_HOME");
+  console.log("Usage: nookdeck [--port N]\n       nookdeck manage [status|revoke] [--port N] [--all] [--plain]   mint a one-time link to open /manage/ from another computer\n       nookdeck mcp [--port N]   MCP server (stdio) to arrange the deck with an AI\n       nookdeck service install|uninstall|status|restart [--port N]   run in the background at login (macOS, Windows, Linux)\n       nookdeck hooks repoint|remove   re-point or remove the Claude/Codex hooks\n       nookdeck doctor [--open <id>] [--request <id>] [--json]   check OS permissions (asks the running agent)\n       nookdeck install [--port N] [--yes] [--force] [--open]   put this program in its stable place and start it at login (for Homebrew)\n       nookdeck update [--version X] [--check]   install the latest release (or only check)\n       nookdeck --version\n       --no-qr   do not print the pairing QR code at start\n       nookdeck phone-check   test page for a phone stuck on Disconnected (also saved to ~/.nookdeck/logs/phone-check.log)\n       nookdeck qr <text>   print a QR code in the terminal\n\nEnv: NOOKDECK_PORT, NOOKDECK_HOME");
   process.exit(0);
 }
 
@@ -363,6 +413,9 @@ if (!isCompiled() && process.env.NOOKDECK_SERVICE !== "1" && platform.id !== "wi
 console.log(`Nookdeck running on port ${app.port}`);
 console.log(`Phone:  http://${lanIp()}:${app.port}  or  http://${host}.local:${app.port}`);
 console.log(`${t("Manage:")} http://localhost:${app.port}/manage/`);
+if (platform.id === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+  console.log(`Remote: run "nookdeck manage${app.port === 7420 ? "" : ` --port ${app.port}`}" for a one-time unlock link`);
+}
 void printPairing(app.pin);
 
 // the mic volume comes back first (NFR-6), with a short cap so a stuck helper never blocks exiting

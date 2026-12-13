@@ -44,12 +44,13 @@ export function phoneNames(extra: string[] = [], exact: string[] = []): string[]
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-export interface LocalCheck { port: number; method: string; headers: Headers; /** upload routes carry their own content type */ upload?: boolean; /** the hook CLI: secret header instead of CSRF header */ hook?: boolean }
+export interface LocalCheck { port: number; method: string; headers: Headers; /** Allowed Host/Origin names (defaults to localhost / 127.0.0.1 / [::1]). */ names?: Iterable<string>; /** upload routes carry their own content type */ upload?: boolean; /** the hook CLI: secret header instead of CSRF header */ hook?: boolean }
 
-/** Returns an error message when a localhost-only request is not from our own management page / tools. */
+/** Returns an error message when a management/localhost request is not from our own management page / tools. */
 export function localRequestError(c: LocalCheck): string | null {
-  if (!hostAllowed(c.headers.get("host"), c.port, LOCAL_NAMES)) return "forbidden: bad Host";
-  if (!originAllowed(c.headers.get("origin"), c.port, LOCAL_NAMES)) return "forbidden: cross-site Origin";
+  const names = c.names ?? LOCAL_NAMES;
+  if (!hostAllowed(c.headers.get("host"), c.port, names)) return "forbidden: bad Host";
+  if (!originAllowed(c.headers.get("origin"), c.port, names)) return "forbidden: cross-site Origin";
   if (c.hook || !MUTATING.has(c.method)) return null;
   if (c.headers.get(CSRF_HEADER) !== CSRF_VALUE && c.headers.get(LEGACY_CSRF_HEADER) !== CSRF_VALUE) return `forbidden: missing ${CSRF_HEADER}: ${CSRF_VALUE} header`;
   if (!c.upload && !/^application\/json\s*(;|$)/i.test(c.headers.get("content-type") ?? "")) return "forbidden: content-type must be application/json";
