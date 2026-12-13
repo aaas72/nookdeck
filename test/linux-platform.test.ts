@@ -9,6 +9,9 @@ import {
 import { decodePng, encodePng, isPng, shrinkPng, shrinkRgba } from "../src/platform/png";
 import { createLinuxApps } from "../src/platform/linux-apps";
 import { createLinux, linuxArtwork, secretToolStore } from "../src/platform/linux";
+import {
+  createIntelGpuReader, formatIntelGpuName, lookupPciDeviceName, parseHwmonTemp, parsePciId, residencyUtil, type DrmFs,
+} from "../src/platform/linux-gpu";
 import { BUNDLE_ID_RE } from "../src/icons";
 import { deflateSync } from "node:zlib";
 
@@ -255,5 +258,224 @@ describe("artwork", () => {
     const big = encodePng({ w: 600, h: 600, data: new Uint8Array(600 * 600 * 4).fill(9) });
     const url = (await linuxArtwork("file:///nonexistent-nd/a.png", async () => big))!;
     expect(decodePng(new Uint8Array(Buffer.from(url.split(",")[1]!, "base64")))!.w).toBe(300);
+  });
+});
+
+describe("intel drm gpu", () => {
+  function fakeDrmFs(files: Record<string, string>): DrmFs {
+    return {
+      async readdir(dir) {
+        const prefix = dir.endsWith("/") ? dir : `${dir}/`;
+        const children = new Set<string>();
+        for (const p of Object.keys(files)) {
+          if (!p.startsWith(prefix)) continue;
+          const child = p.slice(prefix.length).split("/")[0];
+          if (child) children.add(child);
+        }
+        if (!children.size) throw new Error(`ENOENT: ${dir}`);
+        return [...children];
+      },
+      async readText(path) {
+        if (!(path in files)) throw new Error(`ENOENT: ${path}`);
+        return files[path]!;
+      },
+    };
+  }
+
+  test("pure helpers: parsePciId, lookupPciDeviceName, formatIntelGpuName, residencyUtil, parseHwmonTemp", () => {
+    expect(parsePciId("DRIVER=i915\nPCI_ID=8086:9BC8\nPCI_SUBSYS_ID=1028:09C4\n")).toEqual({ vendor: "8086", device: "9bc8" });
+    expect(parsePciId("PCI_ID=10de:2204")).toEqual({ vendor: "10de", device: "2204" });
+    expect(parsePciId("DRIVER=i915\n")).toBeUndefined();
+
+    const pciIds = [
+      "# Vendors",
+      "10de  NVIDIA Corporation",
+      "\t9bc8  Fake Nvidia With Same DevId",
+      "8086  Intel Corporation",
+      "# comment inside vendor",
+      "\t9bc8  CometLake-S GT2 [UHD Graphics 630]",
+      "\t\t1028 09c4  Dell Precision",
+      "\t46a6  Alder Lake-P GT2 [Iris Xe Graphics]",
+      "1002  Advanced Micro Devices, Inc.",
+      "\t9bc8  Another Vendor",
+    ].join("\n");
+    expect(lookupPciDeviceName(pciIds, "8086", "9bc8")).toBe("CometLake-S GT2 [UHD Graphics 630]");
+    expect(lookupPciDeviceName(pciIds, "8086", "46A6")).toBe("Alder Lake-P GT2 [Iris Xe Graphics]");
+    expect(lookupPciDeviceName(pciIds, "8086", "ffff")).toBeUndefined();
+    expect(lookupPciDeviceName(pciIds, "dead", "9bc8")).toBeUndefined();
+
+    expect(formatIntelGpuName("CometLake-S GT2 [UHD Graphics 630]")).toBe("Intel UHD Graphics 630");
+    expect(formatIntelGpuName("Meteor Lake-P [Intel Arc Graphics]")).toBe("Intel Arc Graphics");
+    expect(formatIntelGpuName("Intel Corporation HD Graphics 530")).toBe("Intel Corporation HD Graphics 530");
+    expect(formatIntelGpuName("AlderLake-S GT1")).toBe("Intel AlderLake-S GT1");
+    expect(formatIntelGpuName(undefined)).toBe("Intel GPU");
+    expect(formatIntelGpuName("   ")).toBe("Intel GPU");
+
+    expect(residencyUtil(1000, 1025, 100)).toBe(75);
+    expect(residencyUtil(1000, 1000, 100)).toBe(100);
+    expect(residencyUtil(1000, 1150, 100)).toBe(0);
+    expect(residencyUtil(1000, 1033.33, 100)).toBe(66.7);
+    expect(residencyUtil(1000, 900, 100)).toBeUndefined();
+    expect(residencyUtil(1000, 1050, 0)).toBeUndefined();
+    expect(residencyUtil(Number.NaN, 1050, 100)).toBeUndefined();
+
+    expect(parseHwmonTemp("45000\n")).toBe(45);
+    expect(parseHwmonTemp("52500")).toBe(52.5);
+    expect(parseHwmonTemp("0")).toBeUndefined();
+    expect(parseHwmonTemp("150000")).toBeUndefined();
+    expect(parseHwmonTemp("-5000")).toBeUndefined();
+    expect(parseHwmonTemp("bad")).toBeUndefined();
+  });
+
+  test("i915 multi-GT samples over sampleMs on first call, instant delta on second call", async () => {
+    let t = 1000;
+    let sleeps = 0;
+    const files: Record<string, string> = {
+      "/sys/class/drm/card0/device/vendor": "0x8086\n",
+      "/sys/class/drm/card0/device/uevent": "PCI_ID=8086:46A6\n",
+      "/sys/class/drm/card0/gt/gt0/rc6_enable": "1\n",
+      "/sys/class/drm/card0/gt/gt0/rc6_residency_ms": "1000\n",
+      "/sys/class/drm/card0/gt/gt1/rc6_enable": "1\n",
+      "/sys/class/drm/card0/gt/gt1/rc6_residency_ms": "2000\n",
+      "/usr/share/misc/pci.ids": "8086  Intel Corporation\n\t46a6  Alder Lake-P [Iris Xe Graphics]\n",
+    };
+    const read = createIntelGpuReader({
+      fs: fakeDrmFs(files),
+      now: () => t,
+      sleep: async (ms) => {
+        sleeps++;
+        t += ms;
+        files["/sys/class/drm/card0/gt/gt0/rc6_residency_ms"] = "1080\n";
+        files["/sys/class/drm/card0/gt/gt1/rc6_residency_ms"] = "2030\n";
+      },
+      sampleMs: 100,
+    });
+
+    expect(await read()).toEqual({ util: 70, name: "Intel Iris Xe Graphics" });
+    expect(sleeps).toBe(1);
+
+    t += 500;
+    files["/sys/class/drm/card0/gt/gt0/rc6_residency_ms"] = "1380\n";
+    files["/sys/class/drm/card0/gt/gt1/rc6_residency_ms"] = "2480\n";
+    expect(await read()).toEqual({ util: 40, name: "Intel Iris Xe Graphics" });
+    expect(sleeps).toBe(1);
+  });
+
+  test("i915 legacy power/rc6_residency_ms and xe tile/gt idle_residency_ms", async () => {
+    let t = 0;
+    const legacyFiles: Record<string, string> = {
+      "/sys/class/drm/card0/device/uevent": "PCI_ID=8086:9BC8\n",
+      "/sys/class/drm/card0/power/rc6_residency_ms": "500",
+    };
+    const legacy = createIntelGpuReader({
+      fs: fakeDrmFs(legacyFiles),
+      pciIdsPaths: [],
+      now: () => t,
+      sleep: async (ms) => { t += ms; legacyFiles["/sys/class/drm/card0/power/rc6_residency_ms"] = "540"; },
+      sampleMs: 100,
+    });
+    expect(await legacy()).toEqual({ util: 60, name: "Intel GPU" });
+
+    let tXe = 0;
+    const xeFiles: Record<string, string> = {
+      "/sys/class/drm/card0/device/vendor": "0x8086",
+      "/sys/class/drm/card0/device/tile0/gt0/gtidle/idle_residency_ms": "100",
+      "/sys/class/drm/card0/device/tile0/gt1/gtidle/idle_residency_ms": "200",
+    };
+    const xe = createIntelGpuReader({
+      fs: fakeDrmFs(xeFiles),
+      pciIdsPaths: [],
+      now: () => tXe,
+      sleep: async (ms) => {
+        tXe += ms;
+        xeFiles["/sys/class/drm/card0/device/tile0/gt0/gtidle/idle_residency_ms"] = "190";
+        xeFiles["/sys/class/drm/card0/device/tile0/gt1/gtidle/idle_residency_ms"] = "215";
+      },
+      sampleMs: 100,
+    });
+    expect(await xe()).toEqual({ util: 85, name: "Intel GPU" });
+  });
+
+  test("rc6_enable = 0 is ignored and does not fake 100%", async () => {
+    let sleeps = 0;
+    const read = createIntelGpuReader({
+      fs: fakeDrmFs({
+        "/sys/class/drm/card0/device/vendor": "0x8086",
+        "/sys/class/drm/card0/gt/gt0/rc6_enable": "0\n",
+        "/sys/class/drm/card0/gt/gt0/rc6_residency_ms": "0\n",
+        "/sys/class/drm/card0/power/rc6_enable": "0\n",
+        "/sys/class/drm/card0/power/rc6_residency_ms": "0\n",
+      }),
+      sleep: async () => { sleeps++; },
+    });
+    expect(await read()).toBeUndefined();
+    expect(sleeps).toBe(0);
+  });
+
+  test("counter reset resets baseline cleanly without bogus values", async () => {
+    let t = 0;
+    const files: Record<string, string> = {
+      "/sys/class/drm/card0/device/vendor": "0x8086",
+      "/sys/class/drm/card0/power/rc6_residency_ms": "5000",
+    };
+    const read = createIntelGpuReader({
+      fs: fakeDrmFs(files),
+      pciIdsPaths: [],
+      now: () => t,
+      sleep: async (ms) => { t += ms; files["/sys/class/drm/card0/power/rc6_residency_ms"] = "5050"; },
+      sampleMs: 100,
+    });
+    expect(await read()).toEqual({ util: 50, name: "Intel GPU" });
+
+    t += 200;
+    files["/sys/class/drm/card0/power/rc6_residency_ms"] = "100";
+    expect(await read()).toBeUndefined();
+
+    t += 200;
+    files["/sys/class/drm/card0/power/rc6_residency_ms"] = "160";
+    expect(await read()).toEqual({ util: 70, name: "Intel GPU" });
+  });
+
+  test("multi-card picks busiest Intel card and includes hwmon temperature", async () => {
+    let t = 0;
+    const files: Record<string, string> = {
+      "/sys/class/drm/card0/device/vendor": "0x10de",
+      "/sys/class/drm/card0/power/rc6_residency_ms": "0",
+      "/sys/class/drm/card1/device/vendor": "0x8086",
+      "/sys/class/drm/card1/device/uevent": "PCI_ID=8086:9BC8\n",
+      "/sys/class/drm/card1/power/rc6_residency_ms": "1000",
+      "/sys/class/drm/card1/device/hwmon/hwmon1/temp1_input": "41000\n",
+      "/sys/class/drm/card2/device/vendor": "0x8086",
+      "/sys/class/drm/card2/device/uevent": "PCI_ID=8086:56A0\n",
+      "/sys/class/drm/card2/device/tile0/gt0/gtidle/idle_residency_ms": "2000",
+      "/sys/class/drm/card2/device/hwmon/hwmon2/temp1_input": "62400\n",
+      "/usr/share/hwdata/pci.ids": "8086  Intel Corporation\n\t56a0  DG2 [Arc A770]\n\t9bc8  CometLake-S GT2 [UHD Graphics 630]\n",
+    };
+    const read = createIntelGpuReader({
+      fs: fakeDrmFs(files),
+      now: () => t,
+      sleep: async (ms) => {
+        t += ms;
+        files["/sys/class/drm/card1/power/rc6_residency_ms"] = "1080";
+        files["/sys/class/drm/card2/device/tile0/gt0/gtidle/idle_residency_ms"] = "2020";
+      },
+      sampleMs: 100,
+    });
+    expect(await read()).toEqual({ util: 80, name: "Intel Arc A770", temp: 62 });
+  });
+
+  test("createLinux().gpu() falls back to Intel DRM when nvidia-smi is absent or fails", async () => {
+    const p = createLinux("linux", has("nvidia-smi"), {}, {
+      run: async () => { throw new Error("nvidia-smi failed"); },
+      drmFs: fakeDrmFs({
+        "/sys/class/drm/card0/device/vendor": "0x8086",
+        "/sys/class/drm/card0/power/rc6_residency_ms": "1000",
+      }),
+    });
+    const g = await p.gpu();
+    expect(g).toBeDefined();
+    expect(g!.name).toBe("Intel GPU");
+    expect(g!.util).toBeGreaterThanOrEqual(0);
+    expect(g!.util).toBeLessThanOrEqual(100);
   });
 });
