@@ -1,3 +1,16 @@
+## Nookdeck 0.7.6
+
+Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
+
+### New
+
+- **Remote management unlock (`nookdeck manage`).** Open `/manage/` from another computer without an SSH tunnel — useful when Nookdeck runs on a headless Linux box. Run `nookdeck manage` on that computer to mint a one-time link (expires in 10 minutes) that authorizes your browser over LAN or Tailscale while keeping Host, Origin and CSRF protection. Inspect or revoke remote browsers anytime with `nookdeck manage status` and `nookdeck manage revoke`.
+- **Intel GPU monitoring on Linux and Intel Macs** (thanks to @quocson95, #20). Linux falls back to Intel DRM sysfs residency counters (`xe` and `i915`) with `pci.ids` model names and `hwmon` temperatures when `nvidia-smi` is unavailable; macOS checks fallback `IOAccelerator` utilization keys for Intel Macs.
+
+### Fixed
+
+- **AI quota cards:** show every window by name on square quota cards, show Claude's per-model weekly limit (Fable), and keep windows without a reset time from taking room from the others (thanks to @emberlinelabs, #18).
+
 ## Nookdeck 0.7.5
 
 Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
