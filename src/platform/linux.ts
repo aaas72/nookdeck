@@ -1,5 +1,5 @@
 import { hostname, homedir } from "node:os";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { buildCommand, buildVolumeCommand, parsePactlVolume } from "../actions";
 import { parsePlayerctl, type RawMedia } from "../media";
 
@@ -16,6 +16,7 @@ import { activateX11App } from "./linux-activate";
 import { NVIDIA_SMI_ARGS, fileUrlPath, imageMime, parseMeminfo, parseMeminfoDetail, parseNvidiaSmi, parseXprintidle } from "./linux-sys";
 import { shrinkPng } from "./png";
 import { PACTL_GET_SOURCE_MUTE, PACTL_GET_SOURCE_VOLUME, PACTL_SHORT_SOURCES, PACTL_SOURCE_OUTPUTS, cameraApps, micApps, pactlSourceMuteCommand, parseShortSources, parseSourceMute, parseSourceOutputs, type ProcFs } from "./linux-av";
+import { createIntelGpuReader, type DrmFs } from "./linux-gpu";
 
 const LINUX_FORMAT = ["{{playerName}}", "{{status}}", "{{title}}", "{{artist}}", "{{album}}", "{{position}}", "{{mpris:length}}", "{{mpris:artUrl}}"].join(US);
 const ART_MAX_BYTES = 1024 * 1024;
@@ -92,6 +93,7 @@ export interface LinuxDeps {
   host?: () => string;
   /** /proc access for the camera check (tests). */
   procFs?: ProcFs;
+  drmFs?: DrmFs;
 }
 
 /** Linux (experimental): X11 and Wayland input, PulseAudio/PipeWire, MPRIS, and the readings in L5 of specs/linux-support. */
@@ -105,6 +107,7 @@ export function createLinux(
   const code: Code = deps.code ?? ((argv, ms) => runCode(argv, ms));
   const readText = deps.readText ?? ((p: string) => Bun.file(p).text());
   const home = deps.home ?? homedir();
+  const readIntelGpu = createIntelGpuReader({ fs: deps.drmFs ?? { readdir: (p) => readdir(p), readText } });
 
   let line: Promise<"1" | "0.1"> | undefined;
   // `ydotool help` exits 1 on 0.1.x and prints to stderr: runCode keeps both
@@ -155,8 +158,13 @@ export function createLinux(
     },
     async nowPlayingStatus() { return { ok: false, why: "macOS only" }; },
     async gpu() {
-      if (!which("nvidia-smi")) return undefined;
-      try { return parseNvidiaSmi(await run(["nvidia-smi", ...NVIDIA_SMI_ARGS], 4000)); } catch { return undefined; }
+      if (which("nvidia-smi")) {
+        try {
+          const nvidia = parseNvidiaSmi(await run(["nvidia-smi", ...NVIDIA_SMI_ARGS], 4000));
+          if (nvidia) return nvidia;
+        } catch {}
+      }
+      return readIntelGpu();
     },
     async topProcesses(sort, limit) {
       return topProcessesFrom(parsePs(await runCapture(["ps", "-Ao", "pid,pcpu,rss,comm"], 5000)), sort, limit);

@@ -40,7 +40,7 @@ export interface Stats {
   host: string; // computer name without ".local"
   net: { rx: number; tx: number }; // bytes/s over non-loopback interfaces
   volume: VolumeState | null; // output volume, null when unknown
-  /** Omitted when unknown (Linux, no GPU, a failed read). */
+  /** Omitted when unknown (unsupported GPU, no GPU, a failed read). */
   gpu?: GpuStats;
   /** Logical CPU count (load per core). */
   ncpu: number;
