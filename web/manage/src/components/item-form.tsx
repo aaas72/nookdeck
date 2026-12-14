@@ -14,6 +14,7 @@ import { ClockOptionsForm } from "@/components/clock-options";
 import { AppPickerButton } from "@/components/app-picker";
 import { QuotaOptionsForm } from "@/components/quota-options";
 import { MetricOptionsForm } from "@/components/metric-options";
+import { MediaOptionsForm } from "@/components/media-options";
 import { PluginStylePicker } from "@/components/plugin-style";
 import { HotkeyField } from "@/components/hotkey-field";
 import { MacroEditor } from "@/components/macro-editor";
@@ -118,6 +119,7 @@ export function ItemForm({ item, page, pages, accent, screenshotDefault, onChang
               <MetricOptionsForm widget={item.widget as MetricWidget} value={item.metric} onChange={(metric) => set({ metric })} />
             )}
             {item.widget === "weather" && <WeatherForm value={item.weather} onChange={(weather) => set({ weather })} />}
+            {item.widget === "nowplaying" && <MediaOptionsForm value={item.media} onChange={(media) => set({ media })} />}
             {item.widget === "value" && <ValueForm value={item.push} onChange={(push) => set({ push })} />}
             {item.widget === "onair" && (
               <div className="flex items-center justify-between gap-3">
@@ -281,6 +283,20 @@ function ActionFields({ action, pages, screenshotDefault, onChange, onPickApp }:
       )}
       {a?.type === "sound" && <SoundFields action={a} onChange={(next) => onChange(next)} />}
       {a?.type === "lock" && <p className="text-xs text-muted-foreground">{t("Locks the computer the right way for its system: the lock shortcut on macOS, the lock screen on Windows and Linux.")}</p>}
+      {a?.type === "wol" && (
+        <>
+          <Field label={t("MAC address")} id="f-wol-mac" hint={t("Sends a Wake-on-LAN packet to wake another computer on the same network.")}>
+            <Input id="f-wol-mac" value={a.mac} placeholder="AA:BB:CC:DD:EE:FF" onChange={(e) => patch({ mac: e.target.value })} />
+          </Field>
+          <Field label={t("Broadcast address (optional)")} id="f-wol-bcast" hint={t("Leave empty for 255.255.255.255.")}>
+            <Input id="f-wol-bcast" value={a.broadcast ?? ""} placeholder="255.255.255.255" onChange={(e) => {
+              const v = e.target.value.trim();
+              const next: Action = { type: "wol", mac: a.mac, ...(v ? { broadcast: v } : {}), ...(a.port !== undefined ? { port: a.port } : {}) };
+              onChange(next);
+            }} />
+          </Field>
+        </>
+      )}
       {a?.type === "screenshot" && <ScreenshotFields action={a} screenDefault={screenshotDefault} onChange={(next) => onChange(next)} />}
       {a?.type === "sound-stop" && <p className="text-xs text-muted-foreground">{t("Press this button to stop all playing sounds (on the computer and the phone).")}</p>}
       {a?.type === "macro" && <MacroEditor steps={a.steps} pages={pages} onChange={(steps) => onChange({ type: "macro", steps })} />}

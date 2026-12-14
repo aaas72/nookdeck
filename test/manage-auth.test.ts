@@ -8,6 +8,7 @@ import { WIN } from "./_os";
 process.env.NOOKDECK_HOME = mkdtempSync(join(tmpdir(), "nd-manage-auth-"));
 
 const { ManageAuth, MANAGE_COOKIE_NAME, clearManageCookie, manageCookie, manageCookieToken } = await import("../src/manage-auth");
+const { extraAllowedHosts, proxyHostAllowed, proxyOriginAllowed } = await import("../src/guard");
 const { startServer } = await import("../src/server");
 const { SoundLibrary } = await import("../src/sounds");
 
@@ -103,6 +104,7 @@ describe("remote manage unlock HTTP flow", () => {
       port: 0,
       pin: "222222",
       manageSessionsFile: sessionsFile,
+      extraHosts: ["deck.example.com"],
       hostName: async () => "debian-box",
       interfaces: () => ({
         eth0: [{ address: "192.168.50.10", netmask: "255.255.255.0", family: "IPv4", mac: "00:00:00:00:00:00", internal: false, cidr: "192.168.50.10/24" }],
@@ -221,5 +223,29 @@ describe("remote manage unlock HTTP flow", () => {
     expect(out.status).toBe(200);
     expect(out.headers.get("set-cookie")).toContain("Max-Age=0");
     expect((await rawFetch(`${base}/api/layout`, { headers: { host: lanHost, cookie: cookie2 } })).status).toBe(403);
+  });
+
+  test("NOOKDECK_HOSTS allows reverse-proxy custom domains (HTTPS / any port) on phone and unlocked manage routes", async () => {
+    expect(extraAllowedHosts("https://deck.example.com:8443/path, 10.0.0.5 *.evil.com")).toEqual(["deck.example.com", "10.0.0.5"]);
+    expect(proxyHostAllowed("deck.example.com", ["deck.example.com"])).toBe(true);
+    expect(proxyHostAllowed("deck.example.com:8443", ["deck.example.com"])).toBe(true);
+    expect(proxyHostAllowed("other.example.com", ["deck.example.com"])).toBe(false);
+    expect(proxyOriginAllowed("https://deck.example.com", "deck.example.com")).toBe(true);
+    expect(proxyOriginAllowed("http://evil.example", "deck.example.com")).toBe(false);
+
+    // Phone route works over reverse-proxy Host without :port
+    expect((await rawFetch(`${base}/`, { headers: { host: "deck.example.com" } })).status).toBe(200);
+    expect((await rawFetch(`${base}/`, { headers: { host: "unknown.example.com" } })).status).toBe(403);
+
+    // Unlocked remote manage works over HTTPS reverse-proxy Host + Origin, still refuses foreign Origin / missing CSRF
+    const minted = (await (await rawFetch(`${base}/api/manage/unlock`, { method: "POST", headers: localJson, body: "{}" })).json()) as { token: string };
+    const redeemed = await rawFetch(`${base}/manage/?unlock=${minted.token}`, { headers: { host: "deck.example.com" }, redirect: "manual" });
+    expect(redeemed.status).toBe(302);
+    const cookie = `${MANAGE_COOKIE_NAME}=${manageCookieToken(redeemed.headers.get("set-cookie"))}`;
+    const layout = await (await rawFetch(`${base}/api/layout`, { headers: { host: "deck.example.com", cookie } })).json();
+    expect((await rawFetch(`${base}/api/layout`, { method: "PUT", headers: { ...localJson, host: "deck.example.com", origin: "https://deck.example.com", cookie }, body: JSON.stringify(layout) })).status).toBe(200);
+    expect((await rawFetch(`${base}/api/layout`, { method: "PUT", headers: { ...localJson, host: "deck.example.com", origin: "https://evil.example", cookie }, body: JSON.stringify(layout) })).status).toBe(403);
+    expect((await rawFetch(`${base}/api/layout`, { method: "PUT", headers: { "content-type": "application/json", host: "deck.example.com", origin: "https://deck.example.com", cookie }, body: JSON.stringify(layout) })).status).toBe(403);
+    await rawFetch(`${base}/api/manage/sessions`, { method: "DELETE", headers: localJson, body: "{}" });
   });
 });

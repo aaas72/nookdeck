@@ -682,6 +682,7 @@ export function Tile(props: {
           stats={stats}
           hist={props.hist}
           media={props.media}
+          mediaApp={item.media && item.media.app ? item.media.app : undefined}
           last={props.last}
           tw={props.tw}
           th={props.th}

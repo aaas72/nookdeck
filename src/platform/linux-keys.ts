@@ -24,6 +24,10 @@ const KEYSYMS: Record<string, string> = {
   return: "Return", tab: "Tab", space: "space", delete: "BackSpace", forwarddelete: "Delete", escape: "Escape",
   up: "Up", down: "Down", left: "Left", right: "Right", home: "Home", end: "End", pageup: "Prior", pagedown: "Next",
   ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i + 1}`, `F${i + 1}`])),
+  // the numeric keypad, named as X keysyms (xdotool and wtype -k both take these)
+  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`num${i}`, `KP_${i}`])),
+  numadd: "KP_Add", numsubtract: "KP_Subtract", nummultiply: "KP_Multiply", numdivide: "KP_Divide",
+  numdecimal: "KP_Decimal", numenter: "KP_Enter", numequal: "KP_Equal", numclear: "KP_Begin",
 };
 
 function xdotoolKey(keys: string): string {
@@ -38,6 +42,9 @@ const EV_NAMED: Record<string, number> = {
   return: 28, tab: 15, space: 57, delete: 14, forwarddelete: 111, escape: 1,
   up: 103, down: 108, left: 105, right: 106, home: 102, end: 107, pageup: 104, pagedown: 109,
   f1: 59, f2: 60, f3: 61, f4: 62, f5: 63, f6: 64, f7: 65, f8: 66, f9: 67, f10: 68, f11: 87, f12: 88,
+  // the numeric keypad (KEY_KP*), not the number row
+  num0: 82, num1: 79, num2: 80, num3: 81, num4: 75, num5: 76, num6: 77, num7: 71, num8: 72, num9: 73,
+  numdecimal: 83, numsubtract: 74, numadd: 78, numenter: 96, numdivide: 98, nummultiply: 55, numequal: 117,
 };
 const EV_CHARS: Record<string, number> = {
   "1": 2, "2": 3, "3": 4, "4": 5, "5": 6, "6": 7, "7": 8, "8": 9, "9": 10, "0": 11, "-": 12, "=": 13,
@@ -102,6 +109,10 @@ const Y0_NAMED: Record<string, string> = {
   return: "enter", tab: "tab", space: " ", delete: "backspace", forwarddelete: "delete", escape: "esc",
   up: "up", down: "down", left: "left", right: "right", home: "home", end: "end", pageup: "pageup", pagedown: "pagedown",
   ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i + 1}`, `f${i + 1}`])),
+  // the numeric keypad, in libevdevPlus names
+  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`num${i}`, `kp${i}`])),
+  numadd: "kpplus", numsubtract: "kpminus", nummultiply: "kpasterisk", numdivide: "kpslash",
+  numdecimal: "kpdot", numenter: "kpenter", numequal: "kpequal",
 };
 
 function ydotool0Key(keys: string): string {

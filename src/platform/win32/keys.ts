@@ -13,6 +13,11 @@ const NAMED: Record<string, number> = {
   return: VK.return, tab: VK.tab, space: VK.space, delete: VK.back, forwarddelete: VK.delete, escape: VK.escape,
   up: VK.up, down: VK.down, left: VK.left, right: VK.right, home: VK.home, end: VK.end, pageup: VK.pageup, pagedown: VK.pagedown,
   ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`f${i + 1}`, VK.f1 + i])),
+  // the numeric keypad (VK_NUMPAD0-9, multiply, add, subtract, decimal, divide); a shortcut set up there needs these exact keys
+  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`num${i}`, 0x60 + i])),
+  nummultiply: 0x6a, numadd: 0x6b, numsubtract: 0x6d, numdecimal: 0x6e, numdivide: 0x6f, numequal: 0x92,
+  // Numpad Enter is the Return key with the extended flag, which packInputs decides by virtual key: plain Return is sent
+  numenter: VK.return,
 };
 
 /** Keys that need the extended-key flag (arrows, navigation block, media/volume keys). */

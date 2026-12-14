@@ -14,6 +14,12 @@ describe("hotkeyPlan", () => {
     expect(hotkeyPlan("ctrl+up")[0]).toMatchObject({ keyCode: 126, flags: MAC_FLAGS.ctrl });
     expect(hotkeyPlan("alt+f5")[0]).toMatchObject({ keyCode: 96, flags: MAC_FLAGS.alt });
   });
+  test("the numeric keypad has its own key codes", () => {
+    expect(hotkeyPlan("ctrl+num0")[0]).toMatchObject({ keyCode: 82, flags: MAC_FLAGS.ctrl });
+    expect(hotkeyPlan("num9")[0]).toMatchObject({ keyCode: 92 });
+    expect(hotkeyPlan("numadd")[0]).toMatchObject({ keyCode: 69 });
+    expect(hotkeyPlan("cmd+0")[0]).toMatchObject({ keyCode: 29, flags: MAC_FLAGS.cmd });
+  });
   test("plus is shift + the equals key; letters and F-keys map to ANSI codes", () => {
     expect(hotkeyPlan("cmd++")[0]).toMatchObject({ keyCode: 24, flags: MAC_FLAGS.cmd | MAC_FLAGS.shift });
     expect(hotkeyPlan("cmd+c")[0]!.keyCode).toBe(8);

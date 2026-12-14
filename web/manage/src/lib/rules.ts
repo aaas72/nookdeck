@@ -11,6 +11,7 @@ export const WHEN_LABEL: Record<RuleWhen["kind"], string> = {
   "time-between": "During a time window",
   push: "A pushed value arrives (webhook)",
   "hass-state": "Home Assistant device changes state",
+  "front-app": "An app is in focus",
   idle: "Nobody is using it",
 };
 export const THEN_LABEL: Record<RuleThen["kind"], string> = {
@@ -33,6 +34,7 @@ export function newWhen(kind: RuleWhen["kind"]): RuleWhen {
     case "time-between": return { kind, from: "22:00", to: "06:00" };
     case "push": return { kind, key: "", op: ">", value: 0 };
     case "hass-state": return { kind, entityId: "", state: "on" };
+    case "front-app": return { kind, app: "" };
     case "idle": return { kind, minutes: 10 };
   }
 }
@@ -55,6 +57,7 @@ export function whenSummary(w: RuleWhen): string {
     case "time-between": return t("{from} to {to}", { from: w.from, to: w.to });
     case "push": return t("Value “{key}” {op} {value}", { key: w.key || "…", op: w.op ?? "=", value: w.value ?? "…" });
     case "hass-state": return `${w.entityId || "…"} = ${w.state}`;
+    case "front-app": return t("App in focus: {app}", { app: w.app || "…" });
     case "idle": return t("Idle for {n} minutes", { n: w.minutes });
   }
 }
@@ -73,6 +76,7 @@ const pick = (pages: Page[], ...ids: string[]) => ids.map((i) => pages.find((p) 
 
 export const RULE_TEMPLATES: RuleTemplate[] = [
   { key: "ai", label: "Claude waiting for input → AI page", make: (p) => ({ name: t("Claude waiting for input"), enabled: true, when: { kind: "ai-waiting" }, then: [{ kind: "goto-page", pageId: pick(p, "ai"), countdown: 3 }], revert: true }) },
+  { key: "app", label: "App in focus → switch page", make: (p) => ({ name: t("Switch page for active app"), enabled: true, when: { kind: "front-app", app: "Code" }, then: [{ kind: "goto-page", pageId: pick(p, "dev", "ai"), countdown: 0 }], revert: true }) },
   { key: "music", label: "Music playing → Music page", make: (p) => ({ name: t("Open Music page when music plays"), enabled: true, when: { kind: "media-playing" }, then: [{ kind: "goto-page", pageId: pick(p, "music", "nhac", "media"), countdown: 3 }], revert: true }) },
   { key: "cpu", label: "CPU > 90% for 30 seconds → alert", make: () => ({ name: t("CPU too high"), enabled: true, when: { kind: "cpu-above", percent: 90, forSec: 30 }, then: [{ kind: "notify", text: t("CPU has been above 90% for over 30 seconds"), level: "alert" }] }) },
   { key: "quota", label: "Claude quota > 80% → alert", make: () => ({ name: t("Claude quota running out"), enabled: true, when: { kind: "quota-above", provider: "claude", percent: 80 }, then: [{ kind: "notify", text: t("Claude quota is over 80% used"), level: "warn" }] }) },
@@ -93,6 +97,7 @@ export function ruleProblems(r: Rule, pages: Page[]): string[] {
   const w = r.when;
   if (w.kind === "push" && !/^[a-z0-9][a-z0-9_.-]{0,47}$/.test(w.key)) out.push(t("Pushed value key is invalid."));
   if (w.kind === "hass-state" && !/^[a-z_]+\.[a-z0-9_]+$/.test(w.entityId)) out.push(t("No Home Assistant entity selected."));
+  if (w.kind === "front-app" && !w.app.trim()) out.push(t("No app name entered."));
   if (w.kind === "time-between" && !(/^([01]\d|2[0-3]):[0-5]\d$/.test(w.from) && /^([01]\d|2[0-3]):[0-5]\d$/.test(w.to))) out.push(t("Time must be in HH:MM format."));
   if (r.then.length < 1 || r.then.length > 5) out.push(t("Needs 1 to 5 actions in the “Then” section."));
   r.then.forEach((th, i) => {

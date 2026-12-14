@@ -25,7 +25,7 @@ import { RuleEngine } from "./rules";
 import { WeatherService } from "./weather";
 import { NotificationStore, PushStore, WebhookKey, parsePushBody, webhookExamples, type NotifyLevel } from "./webhooks";
 import { abortableSleep, runMacro, type MacroCtx } from "./macro";
-import { hostAllowed, localRequestError, originAllowed, phoneNames } from "./guard";
+import { extraAllowedHosts, hostAllowed, localRequestError, originAllowed, phoneNames, proxyHostAllowed } from "./guard";
 import { LayoutHistory } from "./layout-history";
 import { Icons, IMG_ID_RE, BUNDLE_ID_RE, UPLOAD_MAX } from "./icons";
 import { QuotaHistory } from "./ai/history";
@@ -141,6 +141,8 @@ export interface StartOptions {
   weatherMs?: number;
   /** Rules time/idle tick, default 30 s. */
   rulesTickMs?: number;
+  /** Front-app poll interval when a front-app rule is active and a phone is connected (default 1500 ms). */
+  frontAppPollMs?: number;
   /** Soundboard library (tests: temp home and fake afinfo). */
   sounds?: SoundLibrary;
   /** How sound player processes are started (tests: a fake; never plays audio). */
@@ -196,6 +198,8 @@ export interface StartOptions {
   /** Remote manage unlock/session store (tests: a temp file or injected instance). */
   manageAuth?: ManageAuth;
   manageSessionsFile?: string;
+  /** Extra allowed hostnames for reverse proxies / custom domains (defaults to NOOKDECK_HOSTS). */
+  extraHosts?: string[];
 }
 
 interface WsData {
@@ -287,7 +291,7 @@ export async function startServer(opts: StartOptions = {}) {
   let layoutAssets: Record<string, any> = await icons.layoutAssets(layout).catch(() => ({}));
   /** The layout and its icons as WebSocket messages (big icon maps go in parts first: see ws-frames.ts). */
   const sendLayout = (ws: ServerWebSocket<WsData>) => { try { for (const f of layoutFrames(layout, layoutAssets)) ws.send(f); } catch {} };
-  const broadcastLayout = () => { const frames = layoutFrames(layout, layoutAssets); for (const ws of sockets) { try { for (const f of frames) ws.send(f); } catch {} } syncOnAirNeed(); };
+  const broadcastLayout = () => { const frames = layoutFrames(layout, layoutAssets); for (const ws of sockets) { try { for (const f of frames) ws.send(f); } catch {} } syncOnAirNeed(); syncFrontAppNeed(); };
   let catalogGz: Uint8Array | undefined;
   const sounds = opts.sounds ?? new SoundLibrary();
   const player = new SoundPlayer({ spawn: opts.soundSpawn, which: opts.soundWhich, onChange: (ids) => broadcast({ type: "sounds-playing", ids }) });
@@ -467,6 +471,27 @@ export async function startServer(opts: StartOptions = {}) {
   });
   const rulesTimer = setInterval(() => rules.tick(), opts.rulesTickMs ?? 30_000);
   (rulesTimer as any).unref?.();
+  let frontAppTimer: ReturnType<typeof setInterval> | undefined;
+  let frontAppBusy = false;
+  const pollFrontApp = async () => {
+    if (stopped || frontAppBusy) return;
+    frontAppBusy = true;
+    try {
+      const f = await av.frontApp(false).catch(() => null);
+      if (!stopped) rules.setFrontApp(f ? { id: f.id, ...(f.title ? { title: f.title } : {}) } : null);
+    } finally { frontAppBusy = false; }
+  };
+  function syncFrontAppNeed(): void {
+    const need = sockets.size > 0 && (layout.rules ?? []).some((r) => r.enabled && r.when.kind === "front-app");
+    if (need && !frontAppTimer) {
+      void pollFrontApp();
+      frontAppTimer = setInterval(pollFrontApp, opts.frontAppPollMs ?? 1500);
+      (frontAppTimer as any).unref?.();
+    } else if (!need && frontAppTimer) {
+      clearInterval(frontAppTimer);
+      frontAppTimer = undefined;
+    }
+  }
   const unsubHass = hass.onState?.((id, st) => rules.setHass(id, st?.state));
 
   const weather = new WeatherService({ fetch: opts.weatherFetch, hass: () => hass });
@@ -720,16 +745,20 @@ export async function startServer(opts: StartOptions = {}) {
 
   // Localhost-only (or remote-unlocked manage session) routes: peer must be this machine OR carry a valid nd_manage cookie,
   // AND the request must pass Host, Origin, JSON content type, and X-Nookdeck checks so another site cannot drive the API.
-  const allowedRemoteNames = async (hostHeader: string | null, port: number): Promise<string[] | null> => {
+  const allowedRemoteNames = async (hostHeader: string | null, port: number): Promise<{ names: string[]; proxyHost?: boolean } | null> => {
     const host = await (opts.hostName ?? localHostName)().catch(() => "");
     const ips = opts.interfaces ? Object.values(opts.interfaces()).flatMap((l) => (l ?? []).map((a) => a.address)) : [];
     const base = phoneNames([host], ips);
-    if (hostAllowed(hostHeader, port, base)) return base;
+    if (hostAllowed(hostHeader, port, base)) return { names: base };
     // a Tailscale MagicDNS name (cached, asked only when the cheap check failed)
     const tail = await (opts.tailnetName ?? tailnetName)().catch(() => null);
-    if (!tail) return null;
-    const withTail = phoneNames([host], [...ips, tail]);
-    return hostAllowed(hostHeader, port, withTail) ? withTail : null;
+    if (tail) {
+      const withTail = phoneNames([host], [...ips, tail]);
+      if (hostAllowed(hostHeader, port, withTail)) return { names: withTail };
+    }
+    const extra = opts.extraHosts ?? extraAllowedHosts();
+    if (extra.length && proxyHostAllowed(hostHeader, extra)) return { names: extra, proxyHost: true };
+    return null;
   };
   const isLocalPeer = (server: Server<WsData>, req: Request) => isLocal(server.requestIP(req)?.address);
   const isManagePeer = (server: Server<WsData>, req: Request) =>
@@ -751,7 +780,7 @@ export async function startServer(opts: StartOptions = {}) {
       if (kind.hook || kind.strictLocal || !manageAuth.verify(manageCookieToken(req.headers.get("cookie")))) return refuse("forbidden: localhost only");
     }
     const allowed = await allowedRemoteNames(req.headers.get("host"), port);
-    const why = allowed ? localRequestError({ port, method: req.method, headers: req.headers, names: allowed, ...kind }) : "forbidden: bad Host";
+    const why = allowed ? localRequestError({ port, method: req.method, headers: req.headers, names: allowed.names, proxyHost: allowed.proxyHost, ...kind }) : "forbidden: bad Host";
     return why ? refuse(why) : null;
   };
   /** Phone-facing routes: only names that really are this machine (LAN IP, .local, localhost); other Hosts are rebinding. */
@@ -1690,7 +1719,8 @@ export async function startServer(opts: StartOptions = {}) {
           if (sub === "login" && req.method === "POST") {
             const b = await readBody(req);
             const host = req.headers.get("host");
-            const origin = !isLocalPeer(server, req) && host ? `http://${host}` : `http://127.0.0.1:${server.port}`;
+            const proto = req.headers.get("x-forwarded-proto") === "https" ? "https" : "http";
+            const origin = !isLocalPeer(server, req) && host ? `${proto}://${host}` : `http://127.0.0.1:${server.port}`;
             return json(hassClient.oauth!.login(b?.url, origin));
           }
           if (sub === "status" && req.method === "GET") return json(await hassClient.oauthStatus());
@@ -1727,6 +1757,11 @@ export async function startServer(opts: StartOptions = {}) {
         const minted = manageAuth.mintUnlock();
         const info = await pairingInfo(all);
         const addresses = info.addresses.map((a) => ({ ...a, url: `http://${a.host}:${info.port}/manage/?unlock=${minted.token}` }));
+        for (const h of opts.extraHosts ?? extraAllowedHosts()) {
+          if (!addresses.some((a) => a.host.toLowerCase() === h)) {
+            addresses.push({ id: `host:${h}`, kind: "lan", label: "Custom host", host: h, url: `https://${h}/manage/?unlock=${minted.token}` });
+          }
+        }
         return json({
           token: minted.token,
           expiresAt: minted.expiresAt,
@@ -1854,6 +1889,7 @@ export async function startServer(opts: StartOptions = {}) {
         if (hassClient) send(ws, { type: "hass", entities: hassClient.snapshot(), connected: hassClient.connected() });
         send(ws, onair.snapshot());
         syncOnAirNeed();
+        syncFrontAppNeed();
         if (themeOverride) send(ws, { type: "theme-override", mode: themeOverride });
         { const pi = pluginRuntime.snapshot(); if (Object.keys(pi).length) send(ws, { type: "plugin", items: pi }); }
         pluginRuntime.setActive(true);
@@ -1979,6 +2015,7 @@ export async function startServer(opts: StartOptions = {}) {
       close(ws, code, reason) {
         sockets.delete(ws);
         syncOnAirNeed();
+        syncFrontAppNeed();
         if (unusualClose(code)) {
           console.error(`websocket closed by device ${ws.data.deviceId ?? "?"}: ${code}${reason ? " " + reason : ""}`);
           drops.add({ at: Date.now(), code, reason: String(reason ?? "").slice(0, 120), device: ws.data.deviceId ?? "?" });
@@ -2013,6 +2050,7 @@ export async function startServer(opts: StartOptions = {}) {
       player.stopAll();
       stopCtl.abort();
       clearInterval(rulesTimer);
+      if (frontAppTimer) clearInterval(frontAppTimer);
       if (weatherTimer) clearInterval(weatherTimer);
       pushes.close();
       unsubHass?.();

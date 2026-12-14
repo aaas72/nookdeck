@@ -236,4 +236,11 @@ export const FR_AUTOMATION: Record<string, string> = {
   "The old key stops working immediately.": "L'ancienne clé cesse de fonctionner immédiatement.",
   "Cancel": "Annuler",
   "Every script or machine using the old key will be rejected until you update to the new key.": "Tout script ou machine utilisant l'ancienne clé sera refusé tant que vous ne passez pas à la nouvelle clé.",
+  "An app is in focus": "Une app est au premier plan",
+  "App in focus: {app}": "App au premier plan : {app}",
+  "App in focus → switch page": "App au premier plan → changer d'écran",
+  "Switch page for active app": "Changer d'écran selon l'app active",
+  "No app name entered.": "Aucun nom d'application saisi.",
+  "App name or ID": "Nom ou identifiant de l'app",
+  "Matches the active app name or bundle ID (e.g. VS Code, OBS, Figma, com.microsoft.VSCode). Switches immediately without cooldown.": "Correspond au nom ou à l'identifiant de l'app active (ex. VS Code, OBS, Figma, com.microsoft.VSCode). Bascule immédiatement sans délai.",
 };

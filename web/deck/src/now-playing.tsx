@@ -5,7 +5,7 @@ import { isMac } from './platform'
 import { Icon, iconStroke } from './icon'
 import { reducedMotion } from './knowns'
 import { crossfadeGains, easeOut } from './crossfade'
-import { clampPosition, clampVolume, coverFallback, coverGradient, fitLevels, formatTime, projectPosition, reconcilePosition, resolveLabels, spokenPosition, DEFAULT_LABELS, npVariant, npInlineVol, npCoverSize, npTallCover, npTallSnug, npTallXs, npCompactParts, npSquareCover, npSquareArtist, NP_PLAY_ROW, NP_TR_STEPS_W, NP_VOL_STEPS_W, VOL_HOLD, VOL_REPEAT, stepVolume, npCapsuleBadge, npMiniParts, NP_MINI_PLAY, progressOf, fitTextSize, type NowPlayingLabels } from './now-playing-utils'
+import { clampPosition, clampVolume, coverFallback, coverGradient, fitLevels, formatTime, projectPosition, reconcilePosition, resolveLabels, spokenPosition, DEFAULT_LABELS, npVariant, npInlineVol, npCoverSize, npTallCover, npTallSnug, npTallXs, npCompactParts, npSquareCover, npSquareArtist, NP_PLAY_ROW, NP_TR_STEPS_W, NP_VOL_STEPS_W, VOL_HOLD, VOL_REPEAT, stepVolume, npCapsuleBadge, npMiniParts, NP_MINI_PLAY, pinnedMedia, progressOf, fitTextSize, type NowPlayingLabels } from './now-playing-utils'
 import type { Media, MediaCommand, Stats } from './types'
 
 /**
@@ -213,6 +213,8 @@ function useShownPosition(position: number, updatedAt: number | undefined, playi
 export interface NowPlayingTileProps {
   media: Media | null
   last: Media | null
+  /** Pinned player (item.media.app): show this player only, and nothing at all when another app is the one playing. */
+  mediaApp?: string
   stats: Stats | null
   tw: number
   th: number
@@ -269,7 +271,10 @@ export const NP_HIT = { ghost: 44, play: 52, playRow: 48, slider: 44, thumb: 22 
 
 export function NowPlayingTile(props: NowPlayingTileProps) {
   const L = LABELS[getLang()] ? resolveLabels(DEFAULT_LABELS, LABELS[getLang()]) : DEFAULT_LABELS
-  const m = props.media
+  // a pinned tile only ever sees its own player: another app's track is dropped here, so it shows the empty (or last-track) face instead
+  const pin = props.mediaApp ? props.mediaApp.trim() : ''
+  const m = pinnedMedia(props.media, pin)
+  const last = pinnedMedia(props.last, pin)
   const track: Track | null = m && (m.title || m.artist) ? { title: m.title || '-', artist: m.artist || '', album: m.album, cover: m.artwork } : null
   const total = Math.max(0, (m && m.duration) || 0)
   const playing = !!track && !!(m && m.playing)
@@ -336,7 +341,7 @@ export function NowPlayingTile(props: NowPlayingTileProps) {
   const onPrev = () => run(props.onMedia('previous'))
 
   // ---- what the tile shows: the playing track, the last played one (resume), or a calm placeholder
-  const lastTrack: Track | null = props.last && (props.last.title || props.last.artist) ? { title: props.last.title || '-', artist: props.last.artist || '', album: props.last.album, cover: props.last.artwork } : null
+  const lastTrack: Track | null = last && (last.title || last.artist) ? { title: last.title || '-', artist: last.artist || '', album: last.album, cover: last.artwork } : null
   const [nowTick, setNowTick] = useState(() => Date.now())
   useEffect(() => {
     if (track || !lastTrack) return
@@ -346,8 +351,8 @@ export function NowPlayingTile(props: NowPlayingTileProps) {
   }, [!!track, !!lastTrack])
   const state: 'playing' | 'last' | 'empty' = track ? 'playing' : lastTrack ? 'last' : 'empty'
   const vt: Track | null = track || lastTrack
-  const lastTotal = Math.max(0, (props.last && props.last.duration) || 0)
-  const shownAt = state === 'playing' ? at : state === 'last' ? clampPosition((props.last && props.last.position) || 0, lastTotal) : 0
+  const lastTotal = Math.max(0, (last && last.duration) || 0)
+  const shownAt = state === 'playing' ? at : state === 'last' ? clampPosition((last && last.position) || 0, lastTotal) : 0
   const shownTotal = state === 'playing' ? total : state === 'last' ? lastTotal : 0
   const onResume = () => run(props.onMedia('resume'))
   const onOpen = () => run(props.onMedia('open', 'Music'))
@@ -426,10 +431,11 @@ export function NowPlayingTile(props: NowPlayingTileProps) {
   )
   // track change: the outgoing block fades and slides out while the incoming one comes in (Knowns Pro now-playing transition look)
   const g = tr ? crossfadeGains(easeOut(trP)) : null
-  const emptySub = isMac() ? tn('Spotify · Music') : tn('Spotify · Media player')
+  // a pinned tile names its own player in the empty state instead of listing both
+  const emptySub = pin ? tn(pin) : isMac() ? tn('Spotify · Music') : tn('Spotify · Media player')
   const StaticText = (big: boolean) => (
     <span class="pd-npl__txt">
-      {state === 'last' && (big || !two) ? <span class="pd-npl__chip">{variant === 'compact' || variant === 'medium' ? agoText((props.last && props.last.at) || nowTick, nowTick) : tn('Last played') + ' · ' + agoShort((props.last && props.last.at) || nowTick, nowTick)}</span> : null}
+      {state === 'last' && (big || !two) ? <span class="pd-npl__chip">{variant === 'compact' || variant === 'medium' ? agoText((last && last.at) || nowTick, nowTick) : tn('Last played') + ' · ' + agoShort((last && last.at) || nowTick, nowTick)}</span> : null}
       {Title(vt ? vt.title : t('Nothing playing'), big)}
       {vt || !two ? Artist(vt ? [vt.artist, big ? vt.album : undefined].filter(Boolean).join(' · ') : emptySub) : null}
     </span>
@@ -560,7 +566,7 @@ export function NowPlayingTile(props: NowPlayingTileProps) {
           <div class="pd-npl__sqp">{PlayBtn(NP_HIT.playRow)}</div>
         </div>
         <span class={'pd-npl__txt' + (artist ? '' : ' pd-npl__txt--solo')}>
-          {chip ? <span class="pd-npl__chip">{agoText((props.last && props.last.at) || nowTick, nowTick)}</span> : null}
+          {chip ? <span class="pd-npl__chip">{agoText((last && last.at) || nowTick, nowTick)}</span> : null}
           {Title(vt ? vt.title : L.nothingPlaying, false)}
           {artist ? Artist(vt ? vt.artist : emptySub) : null}
         </span>

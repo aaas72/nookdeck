@@ -288,3 +288,14 @@ export function npMiniParts(tw: number, th: number): { cover: number; titleLines
   const artist = th >= 72
   return { cover: withCover ? coverSize : 0, titleLines: artist ? 1 : 2, artist: artist, progress: th >= 64, titleRoom: withCover ? room - coverSize - 10 : room }
 }
+
+/**
+ * A tile pinned to one player (item.media.app) drops the other app's track, so it falls back to its own last track or to the
+ * empty face instead of showing something the user did not ask for. No pin = the media as it came.
+ */
+export function pinnedMedia<T extends { app?: string }>(m: T | null | undefined, app?: string): T | null {
+  if (!m) return null
+  const pin = (app ?? '').trim().toLowerCase()
+  if (!pin) return m
+  return (m.app ?? '').trim().toLowerCase() === pin ? m : null
+}

@@ -103,6 +103,8 @@ export interface WidgetProps {
   entity?: EntityOptions
   weather?: WeatherOptions
   push?: PushOptions
+  /** widget 'nowplaying': the pinned player (item.media.app), if any */
+  mediaApp?: string
   wxData?: WeatherData
   pushed?: PushedValue
   plug?: PluginSlot | undefined
@@ -134,7 +136,7 @@ export function Widget(props: WidgetProps) {
   if (props.kind === 'value' && props.push) return <ValueTile cfg={props.push} val={props.pushed} tw={props.tw} th={props.th} scale={props.scale} showLabel={props.showLabel} color={props.color} textColor={props.textColor} />
   if (props.kind === 'plugin') return <PluginTile onCard={props.onCard} style={props.plugStyle} entry={props.plug} tw={props.tw} th={props.th} showLabel={props.showLabel} color={props.color} textColor={props.textColor} assets={props.assets} label={props.label} />
   if (props.kind === 'notifications') return <NotificationsTile notes={props.notes || []} tw={props.tw} th={props.th} showLabel={props.showLabel} textColor={props.textColor} />
-  if (props.kind === 'nowplaying') return <NowPlayingTile media={props.media} last={props.last} stats={props.stats} tw={props.tw} th={props.th} scale={props.scale} showLabel={props.showLabel} textColor={props.textColor} onMedia={props.onMedia} onVolume={props.onVolume} />
+  if (props.kind === 'nowplaying') return <NowPlayingTile media={props.media} last={props.last} mediaApp={props.mediaApp} stats={props.stats} tw={props.tw} th={props.th} scale={props.scale} showLabel={props.showLabel} textColor={props.textColor} onMedia={props.onMedia} onVolume={props.onVolume} />
   if (props.kind === 'quota') return <QuotaWidget {...(props as AiWidgetProps)} />
   if (props.kind === 'sessions') return <SessionsWidget {...(props as AiWidgetProps)} />
   return <Metric {...props} />

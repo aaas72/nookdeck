@@ -2,6 +2,7 @@
 import { userHome } from "./home";
 import type { Action } from "./config.ts";
 import { platform } from "./platform";
+import { sendWol } from "./wol";
 
 /**
  * OS actions.
@@ -99,6 +100,7 @@ export function buildCommand(a: Action, platform: NodeJS.Platform, input: LinuxI
   if (a.type === "hass") throw new Error("Home Assistant actions are handled by the HA client");
   if (a.type === "macro") throw new Error("macros are run step by step by the macro runner");
   if (a.type === "plugin") throw new Error("plugin actions are run by the plugin host");
+  if (a.type === "wol") throw new Error("Wake-on-LAN actions send UDP packets directly (src/wol.ts)");
   if (a.type === "onair" || a.type === "mic" || a.type === "camera") throw new Error("On Air, mic and camera actions are handled by the agent (src/onair.ts, src/mic-camera.ts)");
 
   const isWin = platform === "win32";
@@ -276,5 +278,6 @@ export { runCapture } from "./platform/exec";
 
 export async function runAction(a: Action): Promise<void> {
   if (a.type === "page") return;
+  if (a.type === "wol") return sendWol(a.mac, { address: a.broadcast, port: a.port });
   return platform.runAction(a);
 }

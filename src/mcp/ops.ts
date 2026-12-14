@@ -11,7 +11,7 @@ export const WIDGET_SIZE: Record<WidgetKind, [number, number]> = {
 
 export const THEME_KEYS = ["mode", "accent", "background", "tile", "radius", "gap", "fontScale", "tileStyle", "iconScale", "iconStroke", "showLabels", "text", "orientation"];
 /** Fields an item may carry besides id/kind/x/y/w/h. */
-const ITEM_FIELDS = ["label", "icon", "color", "action", "widget", "provider", "clock", "metric", "quota", "entity", "style", "textColor", "hideLabel"];
+const ITEM_FIELDS = ["label", "icon", "color", "action", "widget", "provider", "clock", "metric", "quota", "entity", "media", "style", "textColor", "hideLabel"];
 const GEOMETRY = ["x", "y", "w", "h"];
 
 interface Rect { x: number; y: number; w: number; h: number }

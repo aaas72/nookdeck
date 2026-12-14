@@ -14,6 +14,8 @@ export interface RuleFacts {
   quota: Partial<Record<"claude" | "codex" | "antigravity" | "opencode", number>>; // highest used percent per provider
   push: Record<string, string | number | undefined>;
   hass: Record<string, string | undefined>;
+  /** Currently focused app on this computer (id = bundleId/exe/WM_CLASS, name/title = display or window title). */
+  frontApp: { id: string; name?: string; title?: string } | null | undefined;
   lastPress: number | undefined; // ms; undefined = never pressed since start
 }
 
@@ -63,12 +65,22 @@ function compare(op: "=" | "!=" | ">" | "<", actual: string | number | undefined
   }
 }
 
+/** Matches a front-app rule target (e.g. "com.microsoft.VSCode", "VS Code", "obs") against the focused app. */
+export function matchesFrontApp(target: string, app: { id: string; name?: string; title?: string } | null | undefined): boolean {
+  if (!app) return false;
+  const q = target.trim().toLowerCase();
+  if (!q) return false;
+  const fields = [app.id, app.name, app.title].filter((x): x is string => !!x).map((x) => x.trim().toLowerCase());
+  return fields.some((v) => v === q || v.includes(q));
+}
+
 /**
- * Edge-triggered rules: a rule runs when its condition turns from false to true, then rests for 60 s.
+ * Edge-triggered rules: a rule runs when its condition turns from false to true, then rests for 60 s
+ * (except front-app profile switches, which respond immediately when switching between apps).
  * When the condition ends, `revert` goes back to the page shown before, and a theme-mode override is dropped.
  */
 export class RuleEngine {
-  facts: RuleFacts = { aiInput: new Set(), aiPrompt: new Set(), mediaPlaying: undefined, cpu: undefined, quota: {}, push: {}, hass: {}, lastPress: undefined };
+  facts: RuleFacts = { aiInput: new Set(), aiPrompt: new Set(), mediaPlaying: undefined, cpu: undefined, quota: {}, push: {}, hass: {}, frontApp: undefined, lastPress: undefined };
   private prev = new Map<string, boolean>();
   private lastFired = new Map<string, number>();
   private active = new Set<string>(); // rules whose effects (goto/theme) are currently applied
@@ -100,6 +112,7 @@ export class RuleEngine {
       case "time-between": return inTimeWindow(w, new Date(t));
       case "push": return compare(w.op ?? "=", f.push[w.key], w.value);
       case "hass-state": return (f.hass[w.entityId] ?? "").toLowerCase() === w.state.toLowerCase();
+      case "front-app": return matchesFrontApp(w.app, f.frontApp);
       case "idle": return t - (f.lastPress ?? this.startedAt) >= w.minutes * 60_000;
     }
   }
@@ -126,7 +139,8 @@ export class RuleEngine {
       this.prev.set(r.id, now);
       if (now && !was) {
         const last = this.lastFired.get(r.id);
-        if (last !== undefined && t - last < (this.o.cooldownMs ?? RULE_COOLDOWN_MS)) continue;
+        const cooldown = r.when.kind === "front-app" ? 0 : (this.o.cooldownMs ?? RULE_COOLDOWN_MS);
+        if (last !== undefined && cooldown > 0 && t - last < cooldown) continue;
         this.lastFired.set(r.id, t);
         this.fire(r);
       } else if (!now && was && this.active.has(r.id)) this.end(r);
@@ -165,6 +179,7 @@ export class RuleEngine {
   setQuota(q: RuleFacts["quota"]) { this.facts.quota = q; this.evaluate(); }
   setPush(key: string, v: string | number | undefined) { this.facts.push[key] = v; this.evaluate(); }
   setHass(entityId: string, state: string | undefined) { this.facts.hass[entityId] = state; this.evaluate(); }
+  setFrontApp(app: { id: string; name?: string; title?: string } | null) { this.facts.frontApp = app; this.evaluate(); }
   pressed() { this.facts.lastPress = this.now(); this.evaluate(); }
   tick() { this.evaluate(); }
 }

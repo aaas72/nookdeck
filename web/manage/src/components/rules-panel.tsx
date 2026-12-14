@@ -197,6 +197,11 @@ function WhenFields({ when: w, onChange }: { when: RuleWhen; onChange: (w: RuleW
         <Field label={t("State")} id="rw-state" hint={t("For example: on, off, home, open.")}><Input id="rw-state" value={w.state} maxLength={60} onChange={(e) => onChange({ ...w, state: e.target.value })} /></Field>
       </>
     );
+    case "front-app": return (
+      <Field label={t("App name or ID")} id="rw-app" hint={t("Matches the active app name or bundle ID (e.g. VS Code, OBS, Figma, com.microsoft.VSCode). Switches immediately without cooldown.")}>
+        <Input id="rw-app" value={w.app} maxLength={120} placeholder="VS Code" onChange={(e) => onChange({ ...w, app: e.target.value })} />
+      </Field>
+    );
     case "idle": return <Field label={t("Nobody pressed for (minutes)")} id="rw-idle"><Input id="rw-idle" type="number" min={1} max={1440} value={w.minutes} onChange={(e) => onChange({ ...w, minutes: num(e.target.value, 10) })} /></Field>;
   }
 }

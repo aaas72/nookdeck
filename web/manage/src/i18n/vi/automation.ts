@@ -247,4 +247,11 @@ export const VI_AUTOMATION: Record<string, string> = {
   "The old key stops working immediately.": "Key cũ sẽ ngừng dùng được ngay.",
   Cancel: "Huỷ",
   "Every script or machine using the old key will be rejected until you update to the new key.": "Mọi script hay máy đang dùng key cũ sẽ bị từ chối cho tới khi bạn cập nhật key mới.",
+  "An app is in focus": "Khi mở ứng dụng",
+  "App in focus: {app}": "Ứng dụng đang mở: {app}",
+  "App in focus → switch page": "Mở ứng dụng → tự chuyển trang",
+  "Switch page for active app": "Chuyển trang theo ứng dụng đang mở",
+  "No app name entered.": "Chưa nhập tên ứng dụng.",
+  "App name or ID": "Tên ứng dụng hoặc ID",
+  "Matches the active app name or bundle ID (e.g. VS Code, OBS, Figma, com.microsoft.VSCode). Switches immediately without cooldown.": "Khớp theo tên app hoặc bundle ID đang mở (vd: VS Code, OBS, Figma, com.microsoft.VSCode). Tự chuyển ngay không chờ cooldown.",
 };

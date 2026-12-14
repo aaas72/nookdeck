@@ -236,4 +236,11 @@ export const PT_AUTOMATION: Record<string, string> = {
   "The old key stops working immediately.": "A chave antiga para de funcionar na hora.",
   "Cancel": "Cancelar",
   "Every script or machine using the old key will be rejected until you update to the new key.": "Todo script ou máquina usando a chave antiga será rejeitado até você atualizar para a nova chave.",
+  "An app is in focus": "Um app está em foco",
+  "App in focus: {app}": "App em foco: {app}",
+  "App in focus → switch page": "App em foco → trocar de tela",
+  "Switch page for active app": "Trocar de tela pelo app ativo",
+  "No app name entered.": "Nenhum nome de app informado.",
+  "App name or ID": "Nome ou ID do app",
+  "Matches the active app name or bundle ID (e.g. VS Code, OBS, Figma, com.microsoft.VSCode). Switches immediately without cooldown.": "Corresponde ao nome ou bundle ID do app ativo (ex.: VS Code, OBS, Figma, com.microsoft.VSCode). Troca na hora sem espera.",
 };

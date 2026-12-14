@@ -247,4 +247,11 @@ export const ZH_AUTOMATION: Record<string, string> = {
   "The old key stops working immediately.": "旧密钥会立即失效。",
   Cancel: "取消",
   "Every script or machine using the old key will be rejected until you update to the new key.": "所有使用旧密钥的脚本或机器都会被拒绝，直到你更新为新密钥。",
+  "An app is in focus": "当某个应用在前台时",
+  "App in focus: {app}": "前台应用：{app}",
+  "App in focus → switch page": "应用在前台 → 切换页面",
+  "Switch page for active app": "随前台应用切换页面",
+  "No app name entered.": "尚未填写应用名称。",
+  "App name or ID": "应用名称或 ID",
+  "Matches the active app name or bundle ID (e.g. VS Code, OBS, Figma, com.microsoft.VSCode). Switches immediately without cooldown.": "按当前前台应用名称或 Bundle ID 匹配（如 VS Code、OBS、Figma、com.microsoft.VSCode），无冷却立即切换。",
 };

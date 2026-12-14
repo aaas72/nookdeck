@@ -41,6 +41,7 @@ export function defaultAction(type: ActionType, firstPage = ""): Action {
     case "sound": return { type, sound: "", on: "mac", volume: 100, mode: "restart" };
     case "sound-stop": return { type };
     case "lock": return { type };
+    case "wol": return { type, mac: "" };
     case "screenshot": return { type };
     case "hass": return { type, service: "" };
     case "macro": return { type, steps: [{ kind: "hotkey", keys: "" }] };
@@ -375,6 +376,7 @@ export const ACTION_LABEL: Record<ActionType, string> = {
   plugin: "Plugin action",
   "sound-stop": "Stop all sounds",
   lock: "Lock computer",
+  wol: "Wake computer (WOL)",
   screenshot: "Take a screenshot",
   onair: "On Air light",
   mic: "Computer microphone",
@@ -386,11 +388,11 @@ export const VOLUME_LABEL: Record<string, string> = { up: "Increase", down: "Dec
 
 export const ACTION_ICON: Record<ActionType, string> = {
   open: "external-link", hotkey: "keyboard", type: "type", shell: "square-terminal",
-  media: "play", volume: "volume-2", page: "layout-grid", sound: "music", "sound-stop": "player-stop", lock: "lock", screenshot: "camera", hass: "home", macro: "bolt", plugin: "sparkles", onair: "radio", mic: "mic", camera: "video",
+  media: "play", volume: "volume-2", page: "layout-grid", sound: "music", "sound-stop": "player-stop", lock: "lock", wol: "power", screenshot: "camera", hass: "home", macro: "bolt", plugin: "sparkles", onair: "radio", mic: "mic", camera: "video",
 };
 
 export const ACTION_SHORT: Record<ActionType, string> = {
-  open: "Open", hotkey: "Hotkey", type: "Type", shell: "Command", media: "Music", volume: "Volume", page: "Screen", sound: "Sound", "sound-stop": "Stop sound", lock: "Lock", screenshot: "Screenshot", hass: "Home", macro: "Macro", plugin: "Plugin", onair: "On Air", mic: "Mic", camera: "Camera",
+  open: "Open", hotkey: "Hotkey", type: "Type", shell: "Command", media: "Music", volume: "Volume", page: "Screen", sound: "Sound", "sound-stop": "Stop sound", lock: "Lock", wol: "Wake", screenshot: "Screenshot", hass: "Home", macro: "Macro", plugin: "Plugin", onair: "On Air", mic: "Mic", camera: "Camera",
 };
 
 /** Modes of the screenshot action (English keys). */
@@ -414,6 +416,7 @@ export function actionSummary(a: Action | undefined): string {
     case "sound": return a.sound ? t("Play sound") : t("Play sound (no clip selected)");
     case "sound-stop": return t("Stop all sounds");
     case "lock": return t("Lock computer");
+    case "wol": return t("Wake {mac}", { mac: a.mac || "…" });
     case "screenshot": return t("Screenshot: {mode}", { mode: t(SCREENSHOT_LABEL[a.mode ?? "region"] ?? "Region").toLowerCase() });
     case "macro": return t("Macro steps: {n}", { n: a.steps.length });
     case "plugin": return t("Plugin: {name}", { name: a.action || "…" });
@@ -434,7 +437,16 @@ export function hotkeyFromEvent(e: KeyboardEvent, platform: Platform = getPlatfo
     ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
     Home: "home", End: "end", PageUp: "pageup", PageDown: "pagedown",
   };
+  // The numeric keypad is its own key (Numpad0 is not the 0 above the letters): a shortcut the person set up there has to be
+  // recorded as that key, or the button presses Ctrl+0 and the app listening for Ctrl+Numpad 0 never fires.
+  const NUMPAD: Record<string, string> = {
+    Numpad0: "num0", Numpad1: "num1", Numpad2: "num2", Numpad3: "num3", Numpad4: "num4",
+    Numpad5: "num5", Numpad6: "num6", Numpad7: "num7", Numpad8: "num8", Numpad9: "num9",
+    NumpadAdd: "numadd", NumpadSubtract: "numsubtract", NumpadMultiply: "nummultiply", NumpadDivide: "numdivide",
+    NumpadDecimal: "numdecimal", NumpadEnter: "numenter", NumpadEqual: "numequal",
+  };
   let key: string | undefined = NAMED[e.key];
+  if (!key) key = NUMPAD[e.code];
   if (!key && /^F([1-9]|1[0-2])$/.test(e.key)) key = e.key.toLowerCase();
   if (!key && /^Key[A-Z]$/.test(e.code)) key = e.code.slice(3).toLowerCase();
   if (!key && /^Digit\d$/.test(e.code)) key = e.code.slice(5);

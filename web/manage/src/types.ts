@@ -12,6 +12,7 @@ export type Action =
   | { type: "sound"; sound: string; on?: SoundTarget; volume?: number; mode?: SoundMode }
   | { type: "sound-stop" }
   | { type: "lock" }
+  | { type: "wol"; mac: string; broadcast?: string; port?: number }
   | ({ type: "screenshot"; mode?: ScreenshotMode } & ScreenshotChoice)
   | { type: "hass"; service: string; entityId?: string; data?: Record<string, unknown> }
   | { type: "macro"; steps: MacroStep[] }
@@ -32,7 +33,7 @@ export interface Sound {
 }
 
 export type ActionType = Action["type"];
-export const ACTION_TYPES: ActionType[] = ["open", "hotkey", "type", "shell", "media", "volume", "page", "sound", "sound-stop", "lock", "screenshot", "hass", "onair", "mic", "camera", "macro"];
+export const ACTION_TYPES: ActionType[] = ["open", "hotkey", "type", "shell", "media", "volume", "page", "sound", "sound-stop", "lock", "wol", "screenshot", "hass", "onair", "mic", "camera", "macro"];
 
 export type AiProvider = "claude" | "codex" | "antigravity" | "opencode" | "grok";
 export const AI_PROVIDERS: AiProvider[] = ["claude", "codex", "antigravity", "opencode", "grok"];
@@ -51,6 +52,14 @@ export interface ClockOptions {
   label?: string;
   /** weather style: where to read the weather (same shape as the weather widget's options) */
   weather?: WeatherOptions;
+}
+
+/** The players a Now playing tile can show; "Music" is Apple Music on macOS. */
+/** App names the Player picker offers. Any name the reader reports can be pinned, so this is a convenience list, not a whitelist. */
+export const MEDIA_APP_SUGGESTIONS = ["Spotify", "Music", "Chrome", "Safari", "Firefox", "Edge", "Brave", "Arc", "YouTube Music", "Podcasts", "TV", "VLC", "Media Player"];
+/** widget 'nowplaying': pin the tile to one player (the name the reader reports, matched ignoring case). Missing = whichever player is playing. */
+export interface MediaOptions {
+  app?: string;
 }
 
 export type QuotaChart = "auto" | "bars" | "rings" | "gauge" | "meter" | "number" | "history";
@@ -164,6 +173,7 @@ export type RuleWhen =
   | { kind: "time-between"; from: string; to: string; days?: number[] }
   | { kind: "push"; key: string; op?: "=" | "!=" | ">" | "<"; value?: string | number }
   | { kind: "hass-state"; entityId: string; state: string }
+  | { kind: "front-app"; app: string }
   | { kind: "idle"; minutes: number };
 export type RuleThen =
   | { kind: "goto-page"; pageId: string; countdown?: number }
@@ -251,7 +261,7 @@ export interface ItemStyle {
 
 export type Item =
   | ({ id: string; kind: "button"; label: string; icon?: string; color?: string; action?: Action } & Size & ItemStyle)
-  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; quota?: QuotaOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; plugin?: PluginRef; action?: Action } & Size & ItemStyle);
+  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; quota?: QuotaOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; media?: MediaOptions; plugin?: PluginRef; action?: Action } & Size & ItemStyle);
 
 export type ThemeOrientation = "landscape" | "portrait" | "auto";
 

@@ -68,6 +68,14 @@ describe("win32 key events", () => {
     expect(events(K.hotkeyEvents("option+shift+f5", noScan))).toEqual(["0x12v", "0x10v", "0x74v", "0x74^", "0x10^", "0x12^"]);
     expect(events(K.hotkeyEvents("cmd+ctrl+a", noScan))).toEqual(["0x11v", "0x41v", "0x41^", "0x11^"]); // one Ctrl
   });
+  test("the numeric keypad is its own key, not the digit row (Ctrl+Numpad 0 stays Ctrl+Numpad 0)", () => {
+    expect(events(K.hotkeyEvents("cmd+num0", noScan))).toEqual(["0x11v", "0x60v", "0x60^", "0x11^"]);
+    expect(events(K.hotkeyEvents("cmd+num9", noScan))).toEqual(["0x11v", "0x69v", "0x69^", "0x11^"]);
+    expect(events(K.hotkeyEvents("numadd", noScan))).toEqual(["0x6bv", "0x6b^"]);
+    expect(events(K.hotkeyEvents("ctrl+numdivide", noScan))).toEqual(["0x11v", "0x6fv", "0x6f^", "0x11^"]);
+    // and the digit row is unchanged
+    expect(events(K.hotkeyEvents("cmd+0", noScan))).toEqual(["0x11v", "0x30v", "0x30^", "0x11^"]);
+  });
   test("named keys, digits, and other characters through the layout", () => {
     expect(events(K.hotkeyEvents("return", noScan))).toEqual(["0xdv", "0xd^"]);
     expect(events(K.hotkeyEvents("cmd+4", noScan))).toEqual(["0x11v", "0x34v", "0x34^", "0x11^"]);

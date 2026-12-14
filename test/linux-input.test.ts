@@ -68,6 +68,11 @@ describe("hotkey argv", () => {
     expect(linuxHotkeyCommand("cmd+shift+4", "xdotool")).toEqual(["xdotool", "key", "--", "super+shift+4"]);
     expect(linuxHotkeyCommand("ctrl+pagedown", "xdotool")).toEqual(["xdotool", "key", "--", "ctrl+Next"]);
   });
+  test("the numeric keypad goes by its keysym name, not the digit row", () => {
+    expect(linuxHotkeyCommand("ctrl+num0", "xdotool")).toEqual(["xdotool", "key", "--", "ctrl+KP_0"]);
+    expect(linuxHotkeyCommand("numadd", "xdotool")).toEqual(["xdotool", "key", "--", "KP_Add"]);
+    expect(linuxHotkeyCommand("ctrl+0", "xdotool")).toEqual(["xdotool", "key", "--", "ctrl+0"]);
+  });
   test("ydotool presses event codes and releases in reverse", () => {
     expect(linuxHotkeyCommand("ctrl+c", "ydotool")).toEqual(["ydotool", "key", "29:1", "46:1", "46:0", "29:0"]);
     expect(linuxHotkeyCommand("cmd+alt+t", "ydotool")).toEqual(["ydotool", "key", "125:1", "56:1", "20:1", "20:0", "56:0", "125:0"]);

@@ -39,12 +39,16 @@ const MAC: Record<string, string> = {
   cmd: "⌘", command: "⌘", meta: "⌘", win: "⌘", super: "⌘", ctrl: "⌃", control: "⌃", alt: "⌥", option: "⌥", shift: "⇧",
   return: "↩", enter: "↩", delete: "⌫", forwarddelete: "⌦", escape: "⎋", tab: "⇥", space: "Space",
   up: "↑", down: "↓", left: "←", right: "→", pageup: "Page Up", pagedown: "Page Down",
+  num0: "Num 0", num1: "Num 1", num2: "Num 2", num3: "Num 3", num4: "Num 4", num5: "Num 5", num6: "Num 6", num7: "Num 7", num8: "Num 8", num9: "Num 9",
+  numadd: "Num +", numsubtract: "Num −", nummultiply: "Num *", numdivide: "Num /", numdecimal: "Num .", numenter: "Num ↩", numequal: "Num =",
 };
 /** On Windows the layout's canonical cmd/command/meta/win all press Ctrl (see the agent's key table). */
 const WIN: Record<string, string> = {
   cmd: "Ctrl", command: "Ctrl", meta: "Ctrl", win: "Ctrl", super: "Ctrl", ctrl: "Ctrl", control: "Ctrl", alt: "Alt", option: "Alt", shift: "Shift",
   return: "Enter", enter: "Enter", delete: "Backspace", forwarddelete: "Del", escape: "Esc", tab: "Tab", space: "Space",
   up: "↑", down: "↓", left: "←", right: "→", pageup: "Page Up", pagedown: "Page Down",
+  num0: "Num 0", num1: "Num 1", num2: "Num 2", num3: "Num 3", num4: "Num 4", num5: "Num 5", num6: "Num 6", num7: "Num 7", num8: "Num 8", num9: "Num 9",
+  numadd: "Num +", numsubtract: "Num -", nummultiply: "Num *", numdivide: "Num /", numdecimal: "Num .", numenter: "Num Enter", numequal: "Num =",
 };
 
 /** Key names to show for a canonical hotkey string ("cmd+shift+4"): ⌘ ⇧ 4 on macOS, Ctrl Shift 4 on Windows. Same-name modifiers collapse. */

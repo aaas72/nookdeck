@@ -21,6 +21,7 @@ const APP_NAMES: [RegExp, string][] = [
   [/^com\.microsoft\.edgemac(\.|$)/i, "Edge"],
   [/^org\.mozilla\.firefox$/i, "Firefox"],
   [/^company\.thebrowser\.Browser$/i, "Arc"],
+  [/^com\.ardia\.browser$/i, "Ardia"],
   [/^com\.apple\.podcasts$/i, "Podcasts"],
   [/^com\.apple\.TV$/i, "TV"],
   [/^org\.videolan\.vlc$/i, "VLC"],

@@ -31,7 +31,7 @@ describe("parseMacTrackOutput", () => {
 describe("parsePlayerctl", () => {
   test("microseconds and art url", () => {
     const line = ["spotify", "Playing", "T", "A", "Al", "5000000", "200000000", "https://x/y.jpg"].join(US);
-    expect(parsePlayerctl(line)).toEqual({ app: "spotify", title: "T", artist: "A", album: "Al", playing: true, position: 5, duration: 200, artworkUrl: "https://x/y.jpg" });
+    expect(parsePlayerctl(line)).toEqual({ app: "Spotify", title: "T", artist: "A", album: "Al", playing: true, position: 5, duration: 200, artworkUrl: "https://x/y.jpg" });
   });
   test("no player", () => expect(parsePlayerctl("")).toBeNull());
 });

@@ -11,6 +11,7 @@ export type Action =
   | { type: 'sound'; sound: string; on?: 'mac' | 'phone' | 'both'; volume?: number; mode?: 'overlap' | 'restart' | 'toggle' }
   | { type: 'sound-stop' }
   | { type: 'lock' }
+  | { type: 'wol'; mac: string; broadcast?: string; port?: number }
   | { type: 'screenshot'; mode?: 'region' | 'screen' | 'window' }
   | { type: 'macro'; steps: { kind: string; [k: string]: unknown }[] }
   | { type: 'plugin'; plugin: string; action: string; args?: { [k: string]: unknown } }
@@ -49,6 +50,12 @@ export interface MetricOptions {
   window?: 60 | 300 | 900
   showDelta?: boolean
   showSub?: boolean
+}
+
+/** The players a Now playing tile can show; "Music" is Apple Music on macOS. */
+/** widget 'nowplaying': pin the tile to one player. Missing = whichever player is playing. */
+export interface MediaOptions {
+  app?: string
 }
 
 export interface WeatherOptions {
@@ -179,6 +186,8 @@ export type Item = {
   entity?: EntityOptions
   weather?: WeatherOptions
   push?: PushOptions
+  /** widget 'nowplaying': pin the tile to one player, e.g. { app: 'Spotify' } — only that player is shown, nothing else */
+  media?: MediaOptions
   /** widget 'plugin': which plugin widget this tile shows, with its settings (secrets stay on the agent) */
   plugin?: { id: string; widget: string; settings?: { [k: string]: unknown }; view?: { style?: string } }
   label?: string

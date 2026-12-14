@@ -146,6 +146,7 @@ export type RuleWhen =
   | { kind: "time-between"; from: string; to: string; days?: number[] } // HH:MM local, days 0=Sunday
   | { kind: "push"; key: string; op?: "=" | "!=" | ">" | "<"; value?: string | number } // a pushed value / webhook
   | { kind: "hass-state"; entityId: string; state: string }
+  | { kind: "front-app"; app: string }                              // active app matches bundle id or name (case-insensitive)
   | { kind: "idle"; minutes: number };                              // no press on any phone for N minutes
 
 export type RuleThen =
@@ -200,6 +201,7 @@ function ruleWhen(v: any, where: string): RuleWhen {
       if (!ENTITY_RE.test(e)) fail(`${where}.entityId must look like "domain.object_id"`);
       return { kind: "hass-state", entityId: e, state: s(v.state, `${where}.state`, 60) };
     }
+    case "front-app": return { kind: "front-app", app: s(v.app, `${where}.app`, 120) };
     case "idle": return { kind: "idle", minutes: n(v.minutes, `${where}.minutes`, 1, 1440) };
     default: return fail(`${where}.kind "${v.kind}" is not supported`);
   }

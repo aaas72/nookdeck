@@ -24,6 +24,7 @@ export const US = "\u001f";
 
 // ---------- control message validation ----------
 
+/** The players Nookdeck may launch or play on the user's behalf (a larger set is read: see the platform readers). */
 export const MEDIA_APPS = ["Music", "Spotify"] as const;
 export type MediaApp = (typeof MEDIA_APPS)[number];
 
@@ -94,6 +95,34 @@ export function parseMacTrackOutput(output: string): RawMedia | null {
   return found.find((m) => m.playing) ?? found[0] ?? null;
 }
 
+/**
+ * Friendly name for an MPRIS player: playerctl reports the raw name ("chromium", "firefox", "vlc"), while macOS and Windows report
+ * names like "Chrome". One name everywhere means a pinned Now playing tile matches on every system.
+ */
+const PLAYER_NAMES: [RegExp, string][] = [
+  [/^(google[- ]?)?chrom(e|ium)(\.instance.*)?$/i, "Chrome"],
+  [/^firefox(pwa)?(\.instance.*)?$/i, "Firefox"],
+  [/^brave(\.instance.*)?$/i, "Brave"],
+  [/^(microsoft[- ]?)?(ms)?edge(\.instance.*)?$/i, "Edge"],
+  [/^spotify(\.instance.*)?$/i, "Spotify"],
+  [/^(vlc|vlc-plugin)(\.instance.*)?$/i, "VLC"],
+  [/^mpv(\.instance.*)?$/i, "mpv"],
+  [/^celluloid(\.instance.*)?$/i, "Celluloid"],
+  [/^totem(\.instance.*)?$/i, "Videos"],
+  [/^rhythmbox(\.instance.*)?$/i, "Rhythmbox"],
+  [/^elisa(\.instance.*)?$/i, "Elisa"],
+  [/^clementine(\.instance.*)?$/i, "Clementine"],
+  [/^strawberry(\.instance.*)?$/i, "Strawberry"],
+];
+
+export function friendlyPlayerName(name: string): string {
+  const n = (name ?? "").trim();
+  if (!n) return "Player";
+  for (const [re, label] of PLAYER_NAMES) if (re.test(n)) return label;
+  const base = n.replace(/\.instance\d+$/i, "");
+  return base.charAt(0).toUpperCase() + base.slice(1);
+}
+
 /** Parses `playerctl metadata --format` output (see LINUX_FORMAT). Position and length are microseconds. */
 export function parsePlayerctl(output: string): RawMedia | null {
   const line = output.split(/\r?\n/).find((l) => l.includes(US));
@@ -101,7 +130,7 @@ export function parsePlayerctl(output: string): RawMedia | null {
   const [app = "", status = "", title = "", artist = "", album = "", position = "", length = "", art = ""] = line.split(US);
   if (!title && !artist) return null;
   return {
-    app: app || "Player",
+    app: friendlyPlayerName(app),
     title,
     artist,
     album,

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { ICON_ALIASES } from "../web/shared/icons";
 import { macroSteps, pushOptions, validateRules, weatherOptions, type MacroStep, type PushOptions, type Rule, type WeatherOptions } from "./automation";
+import { isValidIpv4, normalizeMac } from "./wol";
 export type { MacroStep, PushOptions, Rule, WeatherOptions } from "./automation";
 
 export type Action =
@@ -25,6 +26,8 @@ export type Action =
   | { type: "sound-stop" }
   /** Lock the computer: ctrl+cmd+q on macOS, LockWorkStation on Windows, loginctl / xdg-screensaver on Linux (src/actions.ts buildCommand). */
   | { type: "lock" }
+  /** Wake-on-LAN: sends a 102-byte UDP broadcast magic packet to wake a computer on the LAN (src/wol.ts). */
+  | { type: "wol"; mac: string; broadcast?: string; port?: number }
   /**
    * Take a screenshot with a tool (web/shared/screenshot.ts): the system one (the Screenshot app on macOS, Snipping on Windows, the
    * desktop's tool on Linux), a known app, the person's shortcut (keys) or a command. No tool: the screen's default (src/screenshot.ts).
@@ -97,7 +100,7 @@ export interface ItemStyle {
 
 export type Item =
   | ({ id: string; kind: "button"; label: string; icon?: string; color?: string; action?: Action } & Size & ItemStyle)
-  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; quota?: QuotaOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; plugin?: PluginRef; /** On Air tiles only: "Tap turns On Air on or off" ({type:"onair"}) */ action?: Action } & Size & ItemStyle);
+  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; quota?: QuotaOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; media?: MediaOptions; plugin?: PluginRef; /** On Air tiles only: "Tap turns On Air on or off" ({type:"onair"}) */ action?: Action } & Size & ItemStyle);
 
 /**
  * Quota widget looks. auto (default) picks by tile width: ring on small tiles, bars when wide, meter when wide and tall.
@@ -141,6 +144,21 @@ export interface MetricOptions {
   window?: 60 | 300 | 900;   // history shown by sparkline/area/bars, default 120 s worth of 2 s samples
   showDelta?: boolean;       // the change pill, default true
   showSub?: boolean;         // the secondary line ("/ 16 GB", "↑ tx"), default true when it fits
+}
+
+/**
+ * App names the Now playing tile's Player picker offers. Any name the reader reports can be pinned (Chrome, VLC, YouTube Music…),
+ * so this is a convenience list, not a whitelist.
+ */
+export const MEDIA_APP_SUGGESTIONS = ["Spotify", "Music", "Chrome", "Safari", "Firefox", "Edge", "Brave", "Arc", "YouTube Music", "Podcasts", "TV", "VLC", "Media Player"];
+
+/**
+ * Now playing widget looks. `app` pins the tile to one player by the name the reader reports for it ("Spotify", "Chrome", "Music"):
+ * only that player's track is shown, and the tile is empty when another app is the one playing (no falling back). Missing = whichever
+ * player is playing. The match ignores case (Linux reports "chromium").
+ */
+export interface MediaOptions {
+  app?: string;
 }
 
 /**
@@ -905,6 +923,19 @@ function clockOptions(c: any, where: string): ClockOptions | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
+function mediaOptions(v: any, where: string): MediaOptions | undefined {
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== "object" || Array.isArray(v)) throw new Error(`${where} must be an object`);
+  const out: MediaOptions = {};
+  if (v.app !== undefined && v.app !== null && v.app !== "") {
+    const app = str(v.app, `${where}.app`).trim();
+    // eslint-disable-next-line no-control-regex
+    if (app.length < 1 || app.length > 40 || /[\u0000-\u001f]/.test(app)) throw new Error(`${where}.app must be a player name of 1-40 characters`);
+    out.app = app;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 function quotaOptions(q: any, where: string): QuotaOptions | undefined {
   if (q === undefined || q === null) return undefined;
   if (typeof q !== "object" || Array.isArray(q)) throw new Error(`${where} must be an object`);
@@ -1045,6 +1076,17 @@ function validateAction(a: any, where: string): Action {
     }
     case "sound-stop": return { type: "sound-stop" };
     case "lock": return { type: "lock" };
+    case "wol": {
+      const mac = normalizeMac(a.mac);
+      if (!mac) throw new Error(`${where}.action.mac must be a MAC address (e.g. AA:BB:CC:DD:EE:FF)`);
+      const out: Action = { type: "wol", mac };
+      if (a.broadcast !== undefined && a.broadcast !== "") {
+        if (typeof a.broadcast !== "string" || !isValidIpv4(a.broadcast)) throw new Error(`${where}.action.broadcast must be an IPv4 address`);
+        (out as any).broadcast = a.broadcast.trim();
+      }
+      if (a.port !== undefined) (out as any).port = Math.round(num(a.port, `${where}.action.port`, 1, 65535));
+      return out;
+    }
     case "screenshot": {
       if (a.mode !== undefined && !(SCREENSHOT_MODES as unknown[]).includes(a.mode)) throw new Error(`${where}.action.mode must be region, screen or window`);
       return { type: "screenshot", ...(a.mode !== undefined ? { mode: a.mode } : {}), ...screenshotChoice(a, `${where}.action`) };
@@ -1127,6 +1169,7 @@ export function validateLayout(raw: any): Layout {
         const quota = it.widget === "quota" ? quotaOptions(it.quota, `${w}.quota`) : undefined;
         const weather = it.widget === "weather" ? weatherOptions(it.weather, `${w}.weather`) : undefined;
         const push = it.widget === "value" ? pushOptions(it.push, `${w}.push`) : undefined;
+        const media = it.widget === "nowplaying" ? mediaOptions(it.media, `${w}.media`) : undefined;
         let entity: EntityOptions | undefined;
         if (it.widget === "entity") {
           const e = it.entity;
@@ -1169,7 +1212,7 @@ export function validateLayout(raw: any): Layout {
           action = validateAction(it.action, w);
           if (action.type !== "onair") throw new Error(`${w}.action: an On Air tile can only run an On Air action`);
         }
-        return { id: itemId, kind: "widget", widget: it.widget, color, ...(action ? { action } : {}), ...(plugin ? { plugin } : {}), ...(provider ? { provider } : {}), ...(clock ? { clock } : {}), ...(metric ? { metric } : {}), ...(quota ? { quota } : {}), ...(entity ? { entity } : {}), ...(weather ? { weather } : {}), ...(push ? { push } : {}), ...size, ...itemStyle(it, w) };
+        return { id: itemId, kind: "widget", widget: it.widget, color, ...(action ? { action } : {}), ...(plugin ? { plugin } : {}), ...(provider ? { provider } : {}), ...(clock ? { clock } : {}), ...(metric ? { metric } : {}), ...(quota ? { quota } : {}), ...(entity ? { entity } : {}), ...(weather ? { weather } : {}), ...(push ? { push } : {}), ...(media ? { media } : {}), ...size, ...itemStyle(it, w) };
       }
       if (it.kind === "button") {
         return {
