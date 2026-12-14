@@ -157,7 +157,7 @@ The phone remembers it, so you only do this once. For a full-screen panel, add i
 
 ### 3. Make it yours
 
-On the computer, open **http://localhost:7420/manage/** in your browser. Drag apps, shortcuts and widgets onto the
+On the computer, open **http://localhost:7420/manage/** in your browser (or on a headless/remote computer, run `nookdeck manage` to get a one-time unlock link for another browser). Drag apps, shortcuts and widgets onto the
 phone preview, then press **Save**. The phone updates right away.
 
 - **Screen size:** pick your phone (iPhone 5s/SE, iPhone, Pro Max, Android, iPad or a custom size) above the preview to

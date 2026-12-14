@@ -157,7 +157,7 @@ O celular guarda isso, então você só faz uma vez. Para ter o painel em tela c
 
 ### 3. Deixe do seu jeito
 
-No computador, abra **http://localhost:7420/manage/** no navegador. Arraste apps, atalhos e widgets para a
+No computador, abra **http://localhost:7420/manage/** no navegador (em um computador remoto ou sem monitor, execute `nookdeck manage` para obter um link de uso único para outro navegador). Arraste apps, atalhos e widgets para a
 prévia do celular e aperte **Salvar**. O celular atualiza na hora.
 
 - **Tamanho da tela:** escolha o seu celular (iPhone 5s/SE, iPhone, Pro Max, Android, iPad ou um tamanho personalizado) acima da prévia para

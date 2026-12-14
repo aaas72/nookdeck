@@ -93,6 +93,8 @@ export interface ServiceDeps {
   systemctl?: (args: string[]) => Promise<{ code: number; out: string }>;
   /** Linux without systemd (XDG autostart): starts the agent detached and gives its pid; whether a pid lives; stops it. */
   proc?: { spawn: (argv: string[]) => number; alive: (pid: number) => boolean; kill: (pid: number) => void; cmdline: (pid: number) => string[] | null };
+  /** Linux: environment used to detect headless servers (no DISPLAY / WAYLAND_DISPLAY / desktop session). */
+  env?: Record<string, string | undefined>;
 }
 
 /** %LOCALAPPDATA%\Nookdeck: the launcher script of the Windows service. NOOKDECK_WIN_DIR overrides it (tests). */
@@ -103,6 +105,7 @@ export const winServiceCtxFrom = (d: ServiceDeps, port?: number): WinServiceCtx 
 function winCtx(d: ServiceDeps, port?: number): WinServiceCtx {
   const env: Record<string, string> = {};
   if (process.env.NOOKDECK_HOME) env.NOOKDECK_HOME = process.env.NOOKDECK_HOME;
+  if (process.env.NOOKDECK_HOSTS) env.NOOKDECK_HOSTS = process.env.NOOKDECK_HOSTS;
   return { run: d.winRun ?? ((argv) => runCode(argv, 15_000)), dir: d.winDir ?? winServiceDir(), logDir: logsDir(), program: d.program, env, port, selfPid: process.pid, log: d.log };
 }
 
@@ -131,6 +134,7 @@ export const realServiceDeps = (log: (l: string) => void = (l) => console.log(l)
   // a fake launchctl (NOOKDECK_LAUNCHCTL, tests) has no unload delay to wait for
   ...(process.env.NOOKDECK_LAUNCHCTL ? { timing: { unloadMs: 0, backoffMs: [] } } : {}),
   program: defaultProgram(),
+  env: process.env,
   log,
 });
 
@@ -167,19 +171,22 @@ const sdWord = (s: string): string => `"${s.replace(/\\/g, "\\\\").replace(/"/g,
 /** One Environment= assignment: double-quoted, `%` escaped. systemd expands no `$` there and keeps `$$` as two characters. */
 const sdEnv = (s: string): string => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%")}"`;
 
-export interface UnitOptions { args: string[]; env?: Record<string, string>; logDir?: string }
+export interface UnitOptions { args: string[]; env?: Record<string, string>; logDir?: string; /** Headless Linux (no GUI session): bind to default.target instead of graphical-session.target. */ headless?: boolean }
 
 /**
- * The systemd user unit: part of the graphical session (so it has DISPLAY / WAYLAND_DISPLAY and starts with it), restarts only
- * after a failure (a clean exit stays stopped, as with launchd), logs to ~/.nookdeck/logs.
+ * The systemd user unit: part of the graphical session on desktops (so it has DISPLAY / WAYLAND_DISPLAY and starts with it),
+ * or wanted by default.target on headless servers (with `loginctl enable-linger`). Restarts only after a failure, logs to ~/.nookdeck/logs.
  */
 export function buildUnit(o: UnitOptions): string {
   const logs = o.logDir ?? logsDir();
   const env: Record<string, string> = { PATH: linuxPath(), ...(o.env ?? {}) };
+  const unitDeps = o.headless
+    ? "After=network-online.target"
+    : "PartOf=graphical-session.target\nAfter=graphical-session.target";
+  const wantedBy = o.headless ? "default.target" : "graphical-session.target";
   return `[Unit]
 Description=Nookdeck agent
-PartOf=graphical-session.target
-After=graphical-session.target
+${unitDeps}
 
 [Service]
 Type=simple
@@ -191,7 +198,7 @@ StandardOutput=append:${join(logs, "agent.out.log").replace(/%/g, "%%")}
 StandardError=append:${join(logs, "agent.err.log").replace(/%/g, "%%")}
 
 [Install]
-WantedBy=graphical-session.target
+WantedBy=${wantedBy}
 `;
 }
 
@@ -265,25 +272,32 @@ export async function hasSystemdUser(d: ServiceDeps): Promise<boolean> {
   return (await sysctl(d)(["show-environment"])).code === 0;
 }
 
+/** True when an explicit environment has no desktop session (e.g. headless Debian/Ubuntu over SSH). */
+export function isHeadlessEnv(env?: Record<string, string | undefined>): boolean {
+  if (!env) return false;
+  return !(env.DISPLAY || env.WAYLAND_DISPLAY || env.XDG_CURRENT_DESKTOP || env.DESKTOP_SESSION);
+}
+
 /**
- * Unit or autostart entry? The unit is WantedBy graphical-session.target, which only some desktops activate: GNOME and KDE
- * Plasma do (Ubuntu, Debian, Fedora), while XFCE, MATE, Cinnamon (Linux Mint), LXQt and i3 never do even with a systemd user
- * manager, so a unit there would never start after a reboot. Rule: the unit only when that target is active at install time
- * (so install from inside the desktop), otherwise the XDG autostart entry, which every desktop runs at login.
+ * Unit or autostart entry? The graphical unit is WantedBy graphical-session.target, which only some desktops activate (GNOME,
+ * KDE Plasma). XFCE, MATE, Cinnamon, LXQt and i3 never do, so desktops without that target use XDG autostart. On a headless
+ * server (no DISPLAY / WAYLAND_DISPLAY / desktop session, or `--headless`) there is no desktop to run autostart entries, so
+ * a systemd user unit WantedBy default.target is installed instead.
  */
 export async function useSystemdUnit(d: ServiceDeps): Promise<boolean> {
   if (!(await hasSystemdUser(d))) return false;
   return (await sysctl(d)(["is-active", "graphical-session.target"])).code === 0;
 }
 
-function linuxSpec(d: ServiceDeps, port?: number): UnitOptions {
+function linuxSpec(d: ServiceDeps, port?: number, headless?: boolean): UnitOptions {
   const args = [...d.program];
   if (port !== undefined && port !== 7420) args.push("--port", String(port));
   // NOOKDECK_SERVICE: the agent knows it was started by the service (doctor), as with the Windows launcher
   const env: Record<string, string> = { NOOKDECK_SERVICE: "1" };
   if (process.env.NOOKDECK_HOME) env.NOOKDECK_HOME = process.env.NOOKDECK_HOME;
+  if (process.env.NOOKDECK_HOSTS) env.NOOKDECK_HOSTS = process.env.NOOKDECK_HOSTS;
   if (SERVICE_LABEL !== DEFAULT_SERVICE_LABEL) env.NOOKDECK_SERVICE_LABEL = SERVICE_LABEL;
-  return { args, env };
+  return { args, env, ...(headless ? { headless: true } : {}) };
 }
 
 /**
@@ -314,11 +328,14 @@ async function autostartStop(d: ServiceDeps): Promise<void> {
   await rm(autostartPidFile(), { force: true });
 }
 
-async function linuxInstall(d: ServiceDeps, port?: number): Promise<{ plist: string; loaded: boolean }> {
-  const spec = linuxSpec(d, port);
+async function linuxInstall(d: ServiceDeps, port?: number, headlessOpt?: boolean): Promise<{ plist: string; loaded: boolean }> {
   await mkdir(logsDir(), { recursive: true, mode: 0o700 });
   const sc = sysctl(d);
-  if (await useSystemdUnit(d)) {
+  const hasUserBus = await hasSystemdUser(d);
+  const graphical = hasUserBus && !headlessOpt && (await sc(["is-active", "graphical-session.target"])).code === 0;
+  const headless = hasUserBus && (headlessOpt === true || (!graphical && isHeadlessEnv(d.env)));
+  const spec = linuxSpec(d, port, headless);
+  if (graphical || headless) {
     const file = unitPath();
     await mkdir(dirname(file), { recursive: true });
     const oldText = await readFile(file, "utf8").catch(() => null);
@@ -349,7 +366,9 @@ async function linuxInstall(d: ServiceDeps, port?: number): Promise<{ plist: str
     }
     // the autostart entry would start a second agent at login
     if (hadAutostart) { await rm(autostartPath(), { force: true }); await rm(autostartScript(), { force: true }); }
-    d.log(`Service installed: ${file}`);
+    d.log(headless
+      ? `Service installed (headless): ${file}\nTip: run \`sudo loginctl enable-linger $USER\` so it starts automatically on boot.`
+      : `Service installed: ${file}`);
     return { plist: file, loaded: true };
   }
   // a unit from an earlier install (the desktop changed, or no graphical session now): stop and remove it first, never two agents
@@ -480,14 +499,15 @@ async function loadJob(d: ServiceDeps, file: string, restart = true): Promise<{ 
 }
 
 /** Writes the plist and (re)loads it: bootout, wait until it is gone, bootstrap (with retries). The agent starts at once (RunAtLoad). A failure puts the old plist back and loads it, so the agent is never left stopped. */
-export async function serviceInstall(d: ServiceDeps, opts: { port?: number } = {}): Promise<{ plist: string; loaded: boolean }> {
+export async function serviceInstall(d: ServiceDeps, opts: { port?: number; headless?: boolean } = {}): Promise<{ plist: string; loaded: boolean }> {
   needMac(d);
   if (d.platform === "win32") return { plist: (await winInstall(winCtx(d, opts.port))).launcher, loaded: true };
-  if (d.platform === "linux") return linuxInstall(d, opts.port);
+  if (d.platform === "linux") return linuxInstall(d, opts.port, opts.headless);
   const args = [...d.program];
   if (opts.port !== undefined && opts.port !== 7420) args.push("--port", String(opts.port));
   const env: Record<string, string> = {};
   if (process.env.NOOKDECK_HOME) env.NOOKDECK_HOME = process.env.NOOKDECK_HOME;
+  if (process.env.NOOKDECK_HOSTS) env.NOOKDECK_HOSTS = process.env.NOOKDECK_HOSTS;
   if (SERVICE_LABEL !== DEFAULT_SERVICE_LABEL) env.NOOKDECK_SERVICE_LABEL = SERVICE_LABEL; // the agent it starts must know its own label (doctor)
   const file = plistPath();
   await mkdir(dirname(file), { recursive: true });

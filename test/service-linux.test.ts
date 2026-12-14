@@ -145,6 +145,32 @@ describe.skipIf(WIN)("service commands on Linux with systemd (systemctl faked)",
     expect(await S.serviceStatus(f.deps)).toEqual({ installed: false, running: false, plist: S.unitPath() });
     await expect(S.serviceStart(f.deps)).rejects.toThrow("not installed");
   });
+  test("headless Linux (no DISPLAY/WAYLAND_DISPLAY or --headless) installs a default.target unit with linger hint", async () => {
+    await reset();
+    const u = S.buildUnit({ args: ["/home/me/.nookdeck/bin/nookdeck"], headless: true });
+    expect(u).toContain("After=network-online.target");
+    expect(u).toContain("WantedBy=default.target");
+    expect(u).not.toContain("graphical-session.target");
+
+    // Auto-detected headless server (has systemd user bus, graphical-session inactive, empty desktop env)
+    const f = fake({ graphical: false });
+    f.deps.env = { PATH: "/usr/bin" };
+    const r = await S.serviceInstall(f.deps, { port: 7520 });
+    expect(r.plist).toBe(S.unitPath());
+    const content = readFileSync(r.plist, "utf8");
+    expect(content).toContain("WantedBy=default.target");
+    expect(content).not.toContain("graphical-session.target");
+    expect(f.lines.join("\n")).toContain("loginctl enable-linger");
+
+    // Explicit --headless skips graphical-session.target check even on a desktop
+    await reset();
+    const f2 = fake({ graphical: true });
+    f2.deps.env = { DISPLAY: ":0" };
+    await S.serviceInstall(f2.deps, { headless: true });
+    expect(readFileSync(S.unitPath(), "utf8")).toContain("WantedBy=default.target");
+    expect(f2.calls).not.toContainEqual(["is-active", "graphical-session.target"]);
+    await S.serviceUninstall(f2.deps);
+  });
 });
 
 describe.skipIf(WIN)("service commands on Linux without systemd (XDG autostart)", () => {

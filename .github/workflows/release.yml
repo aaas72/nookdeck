@@ -447,7 +447,12 @@ jobs:
         shell: bash
         run: |
           export NOOKDECK_ANDROID_KEYSTORE="$RUNNER_TEMP/release.jks"
-          gradle -p apps/android --no-daemon -q assembleRelease -PnookdeckVersion="$RELEASE_VERSION"
+          # Retry Gradle with capped workers to survive transient Maven Central 429 rate limits on shared runners
+          for attempt in 1 2 3; do
+            if gradle -p apps/android --no-daemon --max-workers=2 -q assembleRelease -PnookdeckVersion="$RELEASE_VERSION"; then break; fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 15))
+          done
           apk=apps/android/app/build/outputs/apk/release/app-release.apk
           signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$signer" verify --print-certs "$apk" > certs.txt

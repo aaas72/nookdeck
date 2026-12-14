@@ -192,7 +192,7 @@ if (argv[0] === "service") {
     const cmd = argv[1];
     if (cmd === "install") {
       const port = argv.includes("--port") || argv.some((a) => a.startsWith("--port=")) ? parsePort(argv) : undefined;
-      await svc.serviceInstall(deps, { port });
+      await svc.serviceInstall(deps, { port, headless: argv.includes("--headless") });
       // an upgrade may have moved the binary: keep our Claude/Codex hooks pointing at this one
       const tg = svc.hookTargets();
       for (const n of tg.notes) console.log(n);
@@ -202,7 +202,7 @@ if (argv[0] === "service") {
     else if (cmd === "stop") await svc.serviceStop(deps);
     else if (cmd === "start") await svc.serviceStart(deps);
     else if (cmd === "status") console.log(svc.formatStatus(await svc.serviceStatus(deps)));
-    else { console.error("Usage: nookdeck service install [--port N] | uninstall | status | start | stop | restart"); process.exit(2); }
+    else { console.error("Usage: nookdeck service install [--port N] [--headless] | uninstall | status | start | stop | restart"); process.exit(2); }
   } catch (err: any) {
     console.error(err?.message ?? String(err));
     process.exit(1);
@@ -345,7 +345,7 @@ if (argv[0] === "update") {
   process.exit(0);
 }
 if (argv[0] === "help" || argv.includes("--help") || argv.includes("-h")) {
-  console.log("Usage: nookdeck [--port N]\n       nookdeck manage [status|revoke] [--port N] [--all] [--plain]   mint a one-time link to open /manage/ from another computer\n       nookdeck mcp [--port N]   MCP server (stdio) to arrange the deck with an AI\n       nookdeck service install|uninstall|status|restart [--port N]   run in the background at login (macOS, Windows, Linux)\n       nookdeck hooks repoint|remove   re-point or remove the Claude/Codex hooks\n       nookdeck doctor [--open <id>] [--request <id>] [--json]   check OS permissions (asks the running agent)\n       nookdeck install [--port N] [--yes] [--force] [--open]   put this program in its stable place and start it at login (for Homebrew)\n       nookdeck update [--version X] [--check]   install the latest release (or only check)\n       nookdeck --version\n       --no-qr   do not print the pairing QR code at start\n       nookdeck phone-check   test page for a phone stuck on Disconnected (also saved to ~/.nookdeck/logs/phone-check.log)\n       nookdeck qr <text>   print a QR code in the terminal\n\nEnv: NOOKDECK_PORT, NOOKDECK_HOME");
+  console.log("Usage: nookdeck [--port N]\n       nookdeck manage [status|revoke] [--port N] [--all] [--plain]   mint a one-time link to open /manage/ from another computer\n       nookdeck mcp [--port N]   MCP server (stdio) to arrange the deck with an AI\n       nookdeck service install|uninstall|status|restart [--port N] [--headless]   run in the background at login (macOS, Windows, Linux)\n       nookdeck hooks repoint|remove   re-point or remove the Claude/Codex hooks\n       nookdeck doctor [--open <id>] [--request <id>] [--json]   check OS permissions (asks the running agent)\n       nookdeck install [--port N] [--yes] [--force] [--open]   put this program in its stable place and start it at login (for Homebrew)\n       nookdeck update [--version X] [--check]   install the latest release (or only check)\n       nookdeck --version\n       --no-qr   do not print the pairing QR code at start\n       nookdeck phone-check   test page for a phone stuck on Disconnected (also saved to ~/.nookdeck/logs/phone-check.log)\n       nookdeck qr <text>   print a QR code in the terminal\n\nEnv: NOOKDECK_PORT, NOOKDECK_HOME, NOOKDECK_HOSTS");
   process.exit(0);
 }
 

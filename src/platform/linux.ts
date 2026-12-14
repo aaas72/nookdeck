@@ -16,7 +16,7 @@ import { activateX11App } from "./linux-activate";
 import { NVIDIA_SMI_ARGS, fileUrlPath, imageMime, parseMeminfo, parseMeminfoDetail, parseNvidiaSmi, parseXprintidle } from "./linux-sys";
 import { shrinkPng } from "./png";
 import { PACTL_GET_SOURCE_MUTE, PACTL_GET_SOURCE_VOLUME, PACTL_SHORT_SOURCES, PACTL_SOURCE_OUTPUTS, cameraApps, micApps, pactlSourceMuteCommand, parseShortSources, parseSourceMute, parseSourceOutputs, type ProcFs } from "./linux-av";
-import { createIntelGpuReader, type DrmFs } from "./linux-gpu";
+import { createLinuxDrmGpuReader, type DrmFs } from "./linux-gpu";
 
 const LINUX_FORMAT = ["{{playerName}}", "{{status}}", "{{title}}", "{{artist}}", "{{album}}", "{{position}}", "{{mpris:length}}", "{{mpris:artUrl}}"].join(US);
 const ART_MAX_BYTES = 1024 * 1024;
@@ -107,7 +107,7 @@ export function createLinux(
   const code: Code = deps.code ?? ((argv, ms) => runCode(argv, ms));
   const readText = deps.readText ?? ((p: string) => Bun.file(p).text());
   const home = deps.home ?? homedir();
-  const readIntelGpu = createIntelGpuReader({ fs: deps.drmFs ?? { readdir: (p) => readdir(p), readText } });
+  const readDrmGpu = createLinuxDrmGpuReader({ fs: deps.drmFs ?? { readdir: (p) => readdir(p), readText } });
 
   let line: Promise<"1" | "0.1"> | undefined;
   // `ydotool help` exits 1 on 0.1.x and prints to stderr: runCode keeps both
@@ -164,7 +164,7 @@ export function createLinux(
           if (nvidia) return nvidia;
         } catch {}
       }
-      return readIntelGpu();
+      return readDrmGpu();
     },
     async topProcesses(sort, limit) {
       return topProcessesFrom(parsePs(await runCapture(["ps", "-Ao", "pid,pcpu,rss,comm"], 5000)), sort, limit);

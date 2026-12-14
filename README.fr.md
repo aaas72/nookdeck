@@ -157,7 +157,7 @@ Le téléphone s'en souvient : il suffit de le faire une fois. Pour un panneau e
 
 ### 3. À votre goût
 
-Sur l'ordinateur, ouvrez **http://localhost:7420/manage/** dans votre navigateur. Glissez des apps, des raccourcis et des widgets sur
+Sur l'ordinateur, ouvrez **http://localhost:7420/manage/** dans votre navigateur (sur un ordinateur distant ou sans écran, exécutez `nookdeck manage` pour obtenir un lien de déverrouillage à usage unique). Glissez des apps, des raccourcis et des widgets sur
 l'aperçu du téléphone, puis appuyez sur **Enregistrer**. Le téléphone se met à jour aussitôt.
 
 - **Taille d'écran :** choisissez votre téléphone (iPhone 5s/SE, iPhone, Pro Max, Android, iPad ou une taille personnalisée) au-dessus de l'aperçu

@@ -157,7 +157,7 @@ Từ giờ Nookdeck tự chạy mỗi khi bạn đăng nhập, và lệnh `nookd
 
 ### 3. Tùy biến
 
-Trên máy tính, mở **http://localhost:7420/manage/** trong trình duyệt. Kéo app, phím tắt và widget vào khung điện thoại,
+Trên máy tính, mở **http://localhost:7420/manage/** trong trình duyệt (nếu cài trên máy từ xa / không có màn hình, chạy `nookdeck manage` để lấy link mở khóa 1 lần cho trình duyệt máy khác). Kéo app, phím tắt và widget vào khung điện thoại,
 rồi bấm **Save**. Điện thoại cập nhật ngay.
 
 - **Cỡ màn hình:** chọn loại điện thoại (iPhone 5s/SE, iPhone, Pro Max, Android, iPad hoặc tự nhập) phía trên khung xem
