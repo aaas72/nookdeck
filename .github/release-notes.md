@@ -1,3 +1,18 @@
+## Nookdeck 0.7.7
+
+Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
+
+### New
+
+- **App-aware auto-switch rules.** Automation rules can now trigger when a specific app is in focus (`An app is in focus`), switching the phone immediately with no cooldown and returning to the previous page when you leave that app.
+- **Wake-on-LAN (`wol`) button.** Wake another computer on the same network with a built-in UDP magic packet action (enter its MAC address and optional broadcast IP) — handy when Nookdeck runs 24/7 on a Linux mini-PC or Raspberry Pi.
+- **Pin Now Playing to one player.** A Now Playing tile can now stay locked to one app (Spotify, Music, Chrome, VLC, or any player name) instead of switching when another tab or app plays audio.
+- **Numeric keypad shortcuts.** Hotkeys recorded on the numpad (`Num 0`–`Num 9`, `+`, `-`, `*`, `/`, `.`) stay distinct from the top digit row on macOS, Windows and Linux.
+- **Linux headless & homelab improvements.**
+  - **AMD GPU monitoring (`amdgpu`):** reads GPU utilization, VRAM usage, `hwmon` temperature and `pci.ids` names alongside NVIDIA and Intel (which now also sums `rc6p`/`rc6pp` residency on older i915 GPUs).
+  - **Headless `systemd` service:** `nookdeck service install` automatically installs a `default.target` user service when no desktop session is present (or with `--headless`), with a `loginctl enable-linger` tip.
+  - **Reverse-proxy / custom domain support (`NOOKDECK_HOSTS`):** allow custom HTTPS or non-default-port hostnames for both the phone deck (`/ws`) and unlocked remote `/manage/` sessions without hitting `1006` disconnects.
+
 ## Nookdeck 0.7.6
 
 Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
