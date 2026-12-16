@@ -7,6 +7,7 @@ export const PAIR_BASE_BACKOFF_MS = 1_000;
 export const PAIR_MAX_BACKOFF_MS = 300_000;
 export const PAIR_GLOBAL_LOCKOUT_MS = 60_000;
 const PAIR_IP_STATE_TTL_MS = 3_600_000;
+const PAIR_MAX_TRACKED_IPS = 512;
 /** A device token unused for this long stops working (the window slides on every connect). */
 export const TOKEN_TTL_MS = 365 * 24 * 3600_000;
 export const COOKIE_NAME = "pd_token";
@@ -126,6 +127,13 @@ export class Pairing {
         nextIpFailures >= PAIR_IP_LOCKOUT_THRESHOLD
           ? now + Math.min(PAIR_MAX_BACKOFF_MS, PAIR_BASE_BACKOFF_MS * 2 ** (nextIpFailures - PAIR_IP_LOCKOUT_THRESHOLD))
           : 0;
+      // Delete + re-insert keeps Map insertion order fresh so eviction drops the stalest entry first
+      this.ipAttempts.delete(clientKey);
+      while (this.ipAttempts.size >= PAIR_MAX_TRACKED_IPS) {
+        const oldest = this.ipAttempts.keys().next().value;
+        if (oldest === undefined) break;
+        this.ipAttempts.delete(oldest);
+      }
       this.ipAttempts.set(clientKey, {
         failures: nextIpFailures,
         blockedUntil: ipBlockedUntil,

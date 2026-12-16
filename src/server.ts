@@ -831,7 +831,8 @@ export async function startServer(opts: StartOptions = {}) {
 
       if (path === "/api/pair" && req.method === "POST") {
         const body = await readBody(req);
-        const res = await pairing.pairWithLimit(body?.pin, body?.name, peer || "unknown");
+        const clientIp = peer ? plainIp(peer) : "unknown";
+        const res = await pairing.pairWithLimit(body?.pin, body?.name, clientIp);
         if (!res.ok) {
           if (res.reason === "rate_limited") {
             visitors.seen(peer, "pair-fail");

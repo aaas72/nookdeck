@@ -64,15 +64,24 @@ describe("pairing", () => {
       expect(res).toEqual({ ok: false, reason: "invalid_pin" });
     }
 
-    // Locked out even for the valid PIN during the backoff window
+    // Locked out even for the valid PIN during the backoff window (5th failure was at t0 + 4 -> blocked until t0 + 1004)
     const locked = await p.pairWithLimit("123456", "x", "10.0.0.5", t0 + PAIR_IP_LOCKOUT_THRESHOLD);
     expect(locked.ok).toBe(false);
     if (!locked.ok) {
       expect(locked.reason).toBe("rate_limited");
       if (locked.reason === "rate_limited") {
-        expect(locked.retryAfterMs).toBeGreaterThanOrEqual(PAIR_BASE_BACKOFF_MS);
+        expect(locked.retryAfterMs).toBe(PAIR_BASE_BACKOFF_MS - 1);
       }
     }
+
+    // After the 1s backoff expires, another wrong PIN doubles the backoff to 2s
+    const sixthAt = t0 + PAIR_IP_LOCKOUT_THRESHOLD - 1 + PAIR_BASE_BACKOFF_MS;
+    expect(await p.pairWithLimit("000000", "x", "10.0.0.5", sixthAt)).toEqual({ ok: false, reason: "invalid_pin" });
+    expect(await p.pairWithLimit("123456", "x", "10.0.0.5", sixthAt)).toEqual({
+      ok: false,
+      reason: "rate_limited",
+      retryAfterMs: PAIR_BASE_BACKOFF_MS * 2,
+    });
 
     // Another IP is unaffected until global threshold is hit
     const otherIp = await p.pairWithLimit("123456", "Other", "10.0.0.6", t0 + PAIR_IP_LOCKOUT_THRESHOLD);
@@ -86,6 +95,56 @@ describe("pairing", () => {
     const nextPin = p2.regenerate();
     const afterRegen = await p2.pairWithLimit(nextPin, "x", "10.0.0.5", t0 + 1);
     expect(afterRegen.ok).toBe(true);
+  });
+
+  test("POST /api/pair returns 429 with Retry-After header after repeated wrong PINs", async () => {
+    const { startServer } = await import("../src/server");
+    const srv = await startServer({
+      port: 0,
+      pin: "654321",
+      deps: {
+        runAction: async () => {},
+        startStats: () => () => {},
+        setVolume: async () => {},
+        readVolume: async () => null,
+        readMedia: async () => null,
+        fetchArtwork: async () => undefined,
+        topProcesses: async () => [],
+      },
+      aiSources: {
+        claude: async () => ({ id: "claude", name: "claude", windows: [], updatedAt: 1 }),
+        codex: async () => ({ id: "codex", name: "codex", windows: [], updatedAt: 1 }),
+        antigravity: async () => ({ id: "antigravity", name: "antigravity", windows: [], updatedAt: 1 }),
+        sessions: async () => [],
+      },
+      hookSecret: "pair-limit-test",
+    });
+    try {
+      const base = `http://127.0.0.1:${srv.port}`;
+      for (let i = 0; i < PAIR_IP_LOCKOUT_THRESHOLD; i++) {
+        const r = await fetch(`${base}/api/pair`, { method: "POST", body: JSON.stringify({ pin: "000000" }) });
+        expect(r.status).toBe(401);
+      }
+      const limited = await fetch(`${base}/api/pair`, { method: "POST", body: JSON.stringify({ pin: "654321" }) });
+      expect(limited.status).toBe(429);
+      expect(Number(limited.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+      const body = (await limited.json()) as { error: string; retryAfter: number };
+      expect(body.error).toContain("too many");
+      expect(body.retryAfter).toBeGreaterThanOrEqual(1);
+
+      // Regenerating PIN clears lockout immediately
+      const regen = await fetch(`${base}/api/pairing/regenerate`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-nookdeck": "1" },
+        body: "{}",
+      });
+      expect(regen.status).toBe(200);
+      const { pin } = (await regen.json()) as { pin: string };
+      const ok = await fetch(`${base}/api/pair`, { method: "POST", body: JSON.stringify({ pin, name: "Phone" }) });
+      expect(ok.status).toBe(200);
+    } finally {
+      srv.stop();
+    }
   });
 
   test("hashToken is sha256 hex", () => {
